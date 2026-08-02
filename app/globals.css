@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #e8e0d4;
+  --surface: #f3ece2;
+  --mist-blue: #a8bcc4;
+  --sage: #a7b29d;
+  --soft-yellow: #deb75f;
+  --ink: #30312e;
+  --ink-muted: #615f58;
+  --warning: #9a5f50;
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 24px;
+  --motion-fast: 140ms;
+  --motion-calm: 220ms;
+}
+
+@theme inline {
+  --color-background: var(--paper);
+  --color-foreground: var(--ink);
+}
+
+:focus-visible { outline: 3px solid #365f6e; outline-offset: 3px; }
+
+button, a, input, select, textarea { min-height: 44px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: Arial, Helvetica, sans-serif;
+}
