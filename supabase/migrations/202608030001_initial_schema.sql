@@ -305,12 +305,12 @@ select
 from public.test_settings
 where status = 'published';
 
-revoke all on public.saving_profiles from anon, authenticated;
-revoke all on public.questions from anon, authenticated;
-revoke all on public.follow_up_questions from anon, authenticated;
-revoke all on public.test_settings from anon, authenticated;
-revoke all on public.anonymous_results from anon, authenticated;
-revoke all on public.admin_profiles from anon, authenticated;
+revoke all on public.saving_profiles from anon, authenticated, service_role;
+revoke all on public.questions from anon, authenticated, service_role;
+revoke all on public.follow_up_questions from anon, authenticated, service_role;
+revoke all on public.test_settings from anon, authenticated, service_role;
+revoke all on public.anonymous_results from anon, authenticated, service_role;
+revoke all on public.admin_profiles from anon, authenticated, service_role;
 
 grant select, insert, update, delete on public.saving_profiles to authenticated;
 grant select, insert, update, delete on public.questions to authenticated;
@@ -319,13 +319,11 @@ grant select, insert, update, delete on public.test_settings to authenticated;
 grant select, delete on public.anonymous_results to authenticated;
 grant select, insert, update, delete on public.admin_profiles to authenticated;
 
-grant all on public.saving_profiles to service_role;
-grant all on public.questions to service_role;
-grant all on public.follow_up_questions to service_role;
-grant all on public.test_settings to service_role;
-grant select, delete on public.anonymous_results to service_role;
-revoke insert, update on public.anonymous_results from service_role;
-grant all on public.admin_profiles to service_role;
+grant select, insert, update on public.saving_profiles to service_role;
+grant select, insert, update on public.questions to service_role;
+grant select, insert, update on public.follow_up_questions to service_role;
+grant select, insert, update on public.test_settings to service_role;
+grant select on public.admin_profiles to service_role;
 
 revoke all on public.published_saving_profiles from public;
 revoke all on public.published_questions from public;
@@ -501,8 +499,11 @@ using (
   and exists (
     select 1
     from public.published_saving_profiles
-    where optimized_image_path = storage.objects.name
-       or ltrim(optimized_image_path, '/') = storage.objects.name
+    where regexp_replace(
+      ltrim(optimized_image_path, '/'),
+      '^images/profiles/',
+      ''
+    ) = storage.objects.name
   )
 );
 
@@ -515,8 +516,13 @@ with check (
   and bucket_id = 'profile-images'
   and (storage.foldername(name))[1] in ('original', 'optimized')
   and (storage.foldername(name))[2] ~ '^[AB]{4}$'
-  and lower(storage.extension(name)) in ('png', 'jpg', 'jpeg', 'webp')
-  and lower(coalesce(metadata ->> 'mimetype', '')) in ('image/png', 'image/jpeg', 'image/webp')
+  and case lower(storage.extension(name))
+    when 'png' then lower(metadata ->> 'mimetype') = 'image/png'
+    when 'jpg' then lower(metadata ->> 'mimetype') = 'image/jpeg'
+    when 'jpeg' then lower(metadata ->> 'mimetype') = 'image/jpeg'
+    when 'webp' then lower(metadata ->> 'mimetype') = 'image/webp'
+    else false
+  end
   and case
     when coalesce(metadata ->> 'size', '') ~ '^[0-9]+$'
       then (metadata ->> 'size')::bigint between 1 and 10485760
@@ -544,8 +550,13 @@ with check (
   and bucket_id = 'profile-images'
   and (storage.foldername(name))[1] in ('original', 'optimized')
   and (storage.foldername(name))[2] ~ '^[AB]{4}$'
-  and lower(storage.extension(name)) in ('png', 'jpg', 'jpeg', 'webp')
-  and lower(coalesce(metadata ->> 'mimetype', '')) in ('image/png', 'image/jpeg', 'image/webp')
+  and case lower(storage.extension(name))
+    when 'png' then lower(metadata ->> 'mimetype') = 'image/png'
+    when 'jpg' then lower(metadata ->> 'mimetype') = 'image/jpeg'
+    when 'jpeg' then lower(metadata ->> 'mimetype') = 'image/jpeg'
+    when 'webp' then lower(metadata ->> 'mimetype') = 'image/webp'
+    else false
+  end
   and case
     when coalesce(metadata ->> 'size', '') ~ '^[0-9]+$'
       then (metadata ->> 'size')::bigint between 1 and 10485760

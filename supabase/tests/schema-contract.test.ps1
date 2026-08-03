@@ -80,6 +80,12 @@ $checks = [ordered]@{
       '(?im)^alter table public\.(saving_profiles|questions|follow_up_questions|test_settings|anonymous_results|admin_profiles) enable row level security;'
     ).Count -eq 6
   )
+  'base tables revoke defaults before narrow grants' = (
+    [regex]::Matches(
+      $migration,
+      '(?im)^revoke all on public\.(saving_profiles|questions|follow_up_questions|test_settings|anonymous_results|admin_profiles) from anon, authenticated, service_role;'
+    ).Count -eq 6
+  )
   'admin helper checks active allowlist and pins path' = (
     $adminFunction.Contains('security definer') -and
     $adminFunction.Contains($emptySearchPath) -and
@@ -97,11 +103,19 @@ $checks = [ordered]@{
     -not ($migration -match '(?im)^grant (insert|update|all).*anonymous_results.*\bto\s+authenticated\b')
   )
   'raw result inserts are RPC-only even for service role' = (
-    $migration -match '(?im)^revoke insert, update on public\.anonymous_results from service_role;' -and
+    -not ($migration -match '(?im)^grant .*public\.anonymous_results to service_role;') -and
     $migration -match '(?is)grant execute on function public\.submit_anonymous_result\(.*?\) to service_role;' -and
     -not (
       $migration -match '(?is)grant execute on function public\.submit_anonymous_result\(.*?\) to (anon|authenticated)'
     )
+  )
+  'service role content grants are explicit least privilege' = (
+    -not ($migration -match '(?im)^grant all on public\.(saving_profiles|questions|follow_up_questions|test_settings|anonymous_results|admin_profiles) to service_role;') -and
+    [regex]::Matches(
+      $migration,
+      '(?im)^grant select, insert, update on public\.(saving_profiles|questions|follow_up_questions|test_settings) to service_role;'
+    ).Count -eq 4 -and
+    $migration -match '(?im)^grant select on public\.admin_profiles to service_role;'
   )
   'published views are the only anonymous content grants' = (
     [regex]::Matches(
@@ -109,20 +123,32 @@ $checks = [ordered]@{
       '(?im)^grant select on public\.published_.* to anon, authenticated, service_role;'
     ).Count -eq 4
   )
-  'storage bucket is private and public reads are publication-bound' = (
+  'storage bucket is private and public reads normalize seeded web paths' = (
     $migration -match "(?is)values \(\s*'profile-images',\s*'profile-images',\s*false," -and
-    $migration -match '(?is)create policy profile_images_published_optimized_read.*?published_saving_profiles'
+    $migration -match '(?is)create policy profile_images_published_optimized_read.*?published_saving_profiles' -and
+    $migration -match "(?is)profile_images_published_optimized_read.*?regexp_replace\(.*?\^images/profiles/"
   )
-  'storage writes validate admin MIME path and size' = (
-    $migration -match '(?is)create policy profile_images_admin_insert.*?public\.is_admin\(\).*?foldername.*?mimetype.*?10485760' -and
-    $migration -match '(?is)create policy profile_images_admin_update.*?public\.is_admin\(\).*?foldername.*?mimetype.*?10485760'
+  'storage writes pair extension and MIME while validating path and size' = (
+    $migration -match "(?is)create policy profile_images_admin_insert.*?case lower\(storage\.extension\(name\)\).*?when 'png' then lower\(metadata ->> 'mimetype'\) = 'image/png'.*?when 'jpe?g'.*?image/jpeg.*?when 'webp'.*?image/webp.*?10485760" -and
+    $migration -match "(?is)create policy profile_images_admin_update.*?case lower\(storage\.extension\(name\)\).*?when 'png' then lower\(metadata ->> 'mimetype'\) = 'image/png'.*?when 'jpe?g'.*?image/jpeg.*?when 'webp'.*?image/webp.*?10485760"
   )
-  'pgTAP policy contract has exactly eight assertions' = (
-    $policyTests.Contains('select plan(8);') -and
+  'pgTAP policy contract has exactly twenty assertions' = (
+    $policyTests.Contains('select plan(20);') -and
     [regex]::Matches(
       $policyTests,
-      '(?im)^select (lives_ok|throws_ok|results_eq)\('
-    ).Count -eq 8
+      '(?im)^select (lives_ok|throws_ok|results_eq|is_empty)\('
+    ).Count -eq 20 -and
+    $policyTests.Contains('server RPC accepts a consented result for published versions') -and
+    $policyTests.Contains('service role cannot read raw results directly') -and
+    $policyTests.Contains('server RPC rejects missing consent') -and
+    $policyTests.Contains('server RPC rejects unpublished versions') -and
+    $policyTests.Contains('server RPC rejects an unsupported language') -and
+    $policyTests.Contains('server RPC rejects an invalid result code') -and
+    $policyTests.Contains('storage rejects mismatched extension and MIME pairs') -and
+    $policyTests.Contains('storage accepts a valid administrator original upload') -and
+    $policyTests.Contains('anon reads a published profile optimized object') -and
+    $policyTests.Contains('anon cannot read an unreferenced optimized object') -and
+    $policyTests.Contains('anon cannot read an original profile object')
   )
   'typed seed generation is complete' = (
     $seed.StartsWith('-- Generated from src/content/seed') -and
