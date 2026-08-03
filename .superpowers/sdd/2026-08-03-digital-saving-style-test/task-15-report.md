@@ -184,3 +184,5 @@ supabase stop
 Implementation commit: `32f9be1` — `test: verify complete responsive assessment experience`
 
 Review fix commit: `6e3693a` — `test: harden live Supabase browser gates`
+
+Review fix round 2 commit: `ae7e75c` — `test: isolate destructive browser fixtures`
