@@ -1,11 +1,20 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 import {
   expectNoSeriousAxeViolations,
   installDeterministicRandom,
+  SESSION_STORAGE_KEY,
   seedCompletedCoreSession,
   startAssessment,
 } from './helpers';
+
+async function renderedLineCount(locator: Locator): Promise<number> {
+  return locator.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.y))).size;
+  });
+}
 
 test('keeps the assessment usable at 360px and constrained at 1440px', async ({ page }, testInfo) => {
   await installDeterministicRandom(page);
@@ -41,6 +50,34 @@ test('keeps the assessment usable at 360px and constrained at 1440px', async ({ 
   } else {
     expect(mainBox!.width).toBeLessThanOrEqual(760);
   }
+});
+
+test('keeps short Chinese and English questions on one line at desktop width', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'chromium-mobile');
+
+  await installDeterministicRandom(page);
+  const session = await startAssessment(page);
+
+  const legend = page.locator('legend');
+  const showQuestion = async (questionId: string) => {
+    await page.evaluate(({ key, index }) => {
+      const current = JSON.parse(localStorage.getItem(key)!);
+      current.currentIndex = index;
+      localStorage.setItem(key, JSON.stringify(current));
+    }, { key: SESSION_STORAGE_KEY, index: session.questionOrder.indexOf(questionId) });
+    await page.reload();
+  };
+
+  await showQuestion('q3');
+  await expect(legend).toHaveText('文件最后放在哪里，通常取决于当时哪里最顺手。');
+  const chineseLines = await renderedLineCount(legend);
+
+  await showQuestion('q6');
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect(legend).toHaveText('Once I save something, I rarely open it again.');
+  const englishLines = await renderedLineCount(legend);
+
+  expect({ chineseLines, englishLines }).toEqual({ chineseLines: 1, englishLines: 1 });
 });
 
 test('answers and advances with keyboard controls only', async ({ page }) => {

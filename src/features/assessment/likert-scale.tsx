@@ -38,7 +38,7 @@ export function LikertScale({ questionId, question, locale, value, onChange }: L
 
   return (
     <fieldset className="space-y-5">
-      <legend className="text-balance text-2xl font-bold leading-snug sm:text-3xl">{question}</legend>
+      <legend className="text-2xl font-bold leading-snug">{question}</legend>
       <div className="grid gap-3 sm:grid-cols-5">
         {VALUES.map((answerValue, index) => (
           <label
