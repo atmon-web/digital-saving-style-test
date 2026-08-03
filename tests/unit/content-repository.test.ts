@@ -115,6 +115,20 @@ describe('public content repository', () => {
     });
   });
 
+  it('accepts an atomically compatible public profile and settings version', async () => {
+    const rows = publishedRows();
+    (rows[VIEW_NAMES.settings][0] as Record<string, unknown>).test_version = 'release-2026-08';
+    for (const profile of rows[VIEW_NAMES.profiles] as Record<string, unknown>[]) {
+      profile.content_version = 'release-2026-08';
+    }
+
+    const result = await createContentRepository(fakeClient(rows)).getBundle('en-GB');
+
+    expect(result.source).toBe('supabase');
+    expect(result.version.test).toBe('release-2026-08');
+    expect(new Set(result.profiles.map((profile) => profile.version))).toEqual(new Set(['release-2026-08']));
+  });
+
   it('falls back to the complete matching v1 seed when Supabase is absent', async () => {
     const result = await createContentRepository(null).getBundle('zh-CN');
 

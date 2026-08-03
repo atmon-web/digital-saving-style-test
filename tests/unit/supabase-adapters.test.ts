@@ -13,6 +13,7 @@ vi.mock('next/headers', () => ({
 import { createBrowserSupabaseClient } from '@/src/lib/supabase/browser';
 import {
   clearLocalSupabaseAuthCookies,
+  createAnonymousSupabaseClient,
   createServerSupabaseClient,
   createServiceRoleSupabaseClient,
 } from '@/src/lib/supabase/server';
@@ -54,6 +55,11 @@ describe('Supabase adapters', () => {
       ...publicEnvironment,
       SUPABASE_SERVICE_ROLE_KEY: 'server-only-role-key',
     })).not.toBeNull();
+  });
+
+  it('creates the published-image client without reading requester cookies', () => {
+    expect(createAnonymousSupabaseClient(publicEnvironment)).not.toBeNull();
+    expect(cookieStore.getAll).not.toHaveBeenCalled();
   });
 
   it('clears only the configured project auth chunks with hardened expiry attributes', async () => {

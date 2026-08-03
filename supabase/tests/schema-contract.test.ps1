@@ -5,6 +5,9 @@ $repositoryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).
 $migration = Get-Content -LiteralPath (
   Join-Path $repositoryRoot 'supabase\migrations\202608030001_initial_schema.sql'
 ) -Raw -Encoding UTF8
+$profileWorkflow = Get-Content -LiteralPath (
+  Join-Path $repositoryRoot 'supabase\migrations\202608030002_profile_draft_workflow.sql'
+) -Raw -Encoding UTF8
 $policyTests = Get-Content -LiteralPath (
   Join-Path $repositoryRoot 'supabase\tests\rls.test.sql'
 ) -Raw -Encoding UTF8
@@ -132,12 +135,35 @@ $checks = [ordered]@{
     $migration -match "(?is)create policy profile_images_admin_insert.*?case lower\(storage\.extension\(name\)\).*?when 'png' then lower\(metadata ->> 'mimetype'\) = 'image/png'.*?when 'jpe?g'.*?image/jpeg.*?when 'webp'.*?image/webp.*?10485760" -and
     $migration -match "(?is)create policy profile_images_admin_update.*?case lower\(storage\.extension\(name\)\).*?when 'png' then lower\(metadata ->> 'mimetype'\) = 'image/png'.*?when 'jpe?g'.*?image/jpeg.*?when 'webp'.*?image/webp.*?10485760"
   )
-  'pgTAP policy contract has exactly twenty assertions' = (
-    $policyTests.Contains('select plan(20);') -and
+  'profile drafts share the published settings version without weakening public uniqueness' = (
+    $profileWorkflow.Contains('drop constraint if exists saving_profiles_code_content_version_key') -and
+    $profileWorkflow.Contains('saving_profiles_one_draft_per_code_version') -and
+    $profileWorkflow.Contains("current_test_version is distinct from p_content_version") -and
+    $profileWorkflow.Contains('lock table public.test_settings in share mode;')
+  )
+  'profile copy limits match the server validation contract' = (
+    $profileWorkflow.Contains('length(name_zh_cn) between 1 and 120') -and
+    $profileWorkflow.Contains('length(tagline_en_gb) between 1 and 240') -and
+    $profileWorkflow.Contains('length(description_en_gb) between 1 and 4000') -and
+    $profileWorkflow.Contains('length(advice_en_gb) between 1 and 2000') -and
+    $profileWorkflow.Contains('length(image_alt_en_gb) between 1 and 300') -and
+    $profileWorkflow.Contains('profile_text_array_within_limits(strengths_en_gb, 8, 500)')
+  )
+  'profile mutation RPCs are audited and direct authenticated writes are revoked' = (
+    $profileWorkflow.Contains('revoke insert, update, delete on public.saving_profiles from authenticated;') -and
+    $profileWorkflow.Contains("auth.uid(), auth.jwt() ->> 'email', 'profile_draft_saved'") -and
+    $profileWorkflow.Contains("auth.uid(), auth.jwt() ->> 'email', 'profile_version_published'")
+  )
+  'published original storage reads require an exact published reference' = (
+    $profileWorkflow -match '(?is)create policy profile_images_published_original_read.*?published_saving_profiles' -and
+    $profileWorkflow -match "(?is)profile_images_published_original_read.*?original_image_path"
+  )
+  'pgTAP policy contract has exactly twenty-four assertions' = (
+    $policyTests.Contains('select plan(24);') -and
     [regex]::Matches(
       $policyTests,
       '(?im)^select (lives_ok|throws_ok|results_eq|is_empty)\('
-    ).Count -eq 20 -and
+    ).Count -eq 24 -and
     $policyTests.Contains('server RPC accepts a consented result for published versions') -and
     $policyTests.Contains('service role cannot read raw results directly') -and
     $policyTests.Contains('server RPC rejects missing consent') -and
@@ -148,7 +174,12 @@ $checks = [ordered]@{
     $policyTests.Contains('storage accepts a valid administrator original upload') -and
     $policyTests.Contains('anon reads a published profile optimized object') -and
     $policyTests.Contains('anon cannot read an unreferenced optimized object') -and
-    $policyTests.Contains('anon cannot read an original profile object')
+    $policyTests.Contains('profile publication rejects a version incompatible with published settings') -and
+    $policyTests.Contains('profile publication audit attributes the authenticated administrator') -and
+    $policyTests.Contains('anon reads an exactly referenced published original profile object') -and
+    $policyTests.Contains('anon cannot read an unreferenced original profile object') -and
+    $policyTests -match "(?is)select is_empty\(\s*\$\$.*?optimized/unreferenced\.webp.*?\$\$,\s*'anon cannot read an unreferenced optimized object'" -and
+    $policyTests -match "(?is)select results_eq\(\s*\$\$.*?original/AAAA/valid\.png.*?\$\$,\s*array\['original/AAAA/valid\.png'\]::text\[\]"
   )
   'typed seed generation is complete' = (
     $seed.StartsWith('-- Generated from src/content/seed') -and

@@ -30,6 +30,50 @@ using ((select public.is_admin()));
 -- cannot be bypassed through direct authenticated table updates.
 revoke insert, update, delete on public.saving_profiles from authenticated;
 
+alter table public.saving_profiles
+  drop constraint if exists saving_profiles_code_content_version_key;
+
+create unique index saving_profiles_one_draft_per_code_version
+  on public.saving_profiles (code, content_version)
+  where status = 'draft';
+
+create function public.profile_text_array_within_limits(
+  p_values text[],
+  p_max_items integer,
+  p_max_length integer
+)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select cardinality(p_values) between 1 and p_max_items
+    and not exists (
+      select 1 from unnest(p_values) value
+      where value is null or length(value) not between 1 and p_max_length
+    );
+$$;
+
+-- Profile copy limits: names 120, taglines 240, descriptions 4,000,
+-- advice 2,000, image alt text 300, and 1-8 list items of at most 500 chars.
+alter table public.saving_profiles
+  add constraint saving_profiles_copy_limits check (
+    length(name_zh_cn) between 1 and 120
+    and length(name_en_gb) between 1 and 120
+    and length(tagline_zh_cn) between 1 and 240
+    and length(tagline_en_gb) between 1 and 240
+    and length(description_zh_cn) between 1 and 4000
+    and length(description_en_gb) between 1 and 4000
+    and length(advice_zh_cn) between 1 and 2000
+    and length(advice_en_gb) between 1 and 2000
+    and length(image_alt_zh_cn) between 1 and 300
+    and length(image_alt_en_gb) between 1 and 300
+    and public.profile_text_array_within_limits(strengths_zh_cn, 8, 500)
+    and public.profile_text_array_within_limits(strengths_en_gb, 8, 500)
+    and public.profile_text_array_within_limits(challenges_zh_cn, 8, 500)
+    and public.profile_text_array_within_limits(challenges_en_gb, 8, 500)
+  );
+
 create policy profile_images_admin_read
 on storage.objects
 for select
@@ -39,6 +83,24 @@ using (
   and bucket_id = 'profile-images'
   and (storage.foldername(name))[1] in ('original', 'optimized')
   and (storage.foldername(name))[2] ~ '^[AB]{4}$'
+);
+
+create policy profile_images_published_original_read
+on storage.objects
+for select
+to anon, authenticated
+using (
+  bucket_id = 'profile-images'
+  and (storage.foldername(name))[1] = 'original'
+  and exists (
+    select 1
+    from public.published_saving_profiles
+    where regexp_replace(
+      ltrim(original_image_path, '/'),
+      '^images/profiles/',
+      ''
+    ) = storage.objects.name
+  )
 );
 
 create function public.ensure_saving_profile_draft_version(p_content_version text)
@@ -67,7 +129,8 @@ begin
 
   select count(*) into existing_count
   from public.saving_profiles
-  where content_version = p_content_version;
+  where content_version = p_content_version
+    and status = 'draft';
 
   if existing_count = 0 then
     select count(*) into published_count
@@ -96,10 +159,7 @@ begin
       original_image_path, optimized_image_path
     from public.saving_profiles
     where status = 'published';
-  elsif existing_count <> 16 or exists (
-    select 1 from public.saving_profiles
-    where content_version = p_content_version and status <> 'draft'
-  ) then
+  elsif existing_count <> 16 then
     raise exception using
       errcode = '23514',
       message = 'The requested profile draft version is incomplete or immutable.';
@@ -144,6 +204,20 @@ begin
      or cardinality(p_strengths_en_gb) < 1
      or cardinality(p_challenges_zh_cn) < 1
      or cardinality(p_challenges_en_gb) < 1
+     or cardinality(p_strengths_zh_cn) > 8
+     or cardinality(p_strengths_en_gb) > 8
+     or cardinality(p_challenges_zh_cn) > 8
+     or cardinality(p_challenges_en_gb) > 8
+     or length(p_name_zh_cn) > 120
+     or length(p_name_en_gb) > 120
+     or length(p_tagline_zh_cn) > 240
+     or length(p_tagline_en_gb) > 240
+     or length(p_description_zh_cn) > 4000
+     or length(p_description_en_gb) > 4000
+     or length(p_advice_zh_cn) > 2000
+     or length(p_advice_en_gb) > 2000
+     or length(p_image_alt_zh_cn) > 300
+     or length(p_image_alt_en_gb) > 300
      or exists (select 1 from unnest(array[
        p_name_zh_cn, p_name_en_gb, p_tagline_zh_cn, p_tagline_en_gb,
        p_description_zh_cn, p_description_en_gb, p_advice_zh_cn, p_advice_en_gb,
@@ -151,7 +225,7 @@ begin
      ]) value where btrim(value) = '')
      or exists (select 1 from unnest(
        p_strengths_zh_cn || p_strengths_en_gb || p_challenges_zh_cn || p_challenges_en_gb
-     ) value where btrim(value) = '')
+     ) value where btrim(value) = '' or length(value) > 500)
      or not (
        p_original_image_path ~ '^/images/profiles/original/[0-9]+\.(png|jpg|jpeg|webp)$'
        or p_original_image_path ~ ('^original/' || p_code || '/[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp)$')
@@ -256,6 +330,8 @@ declare
   draft_count integer;
   draft_code_count integer;
   draft_order_count integer;
+  settings_count integer;
+  current_test_version text;
 begin
   if not public.is_admin() then
     raise exception using errcode = '42501', message = 'Administrator access is required.';
@@ -266,6 +342,17 @@ begin
      or length(p_content_version) > 80
      or p_content_version !~ '^[a-zA-Z0-9][a-zA-Z0-9._-]*$' then
     raise exception using errcode = '22023', message = 'Invalid profile content version.';
+  end if;
+
+  lock table public.test_settings in share mode;
+  select count(*), min(test_version)
+  into settings_count, current_test_version
+  from public.test_settings
+  where status = 'published';
+  if settings_count <> 1 or current_test_version is distinct from p_content_version then
+    raise exception using
+      errcode = '23514',
+      message = 'Profile version must match the current published test settings version.';
   end if;
 
   select count(*), count(distinct code), count(distinct sort_order)

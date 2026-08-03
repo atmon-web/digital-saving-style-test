@@ -47,10 +47,15 @@ export function ImageUpload({
           event.preventDefault();
           if (pending) return;
           setPending(true);
-          const nextState = await action(null, new FormData(event.currentTarget));
-          setState(nextState);
-          if (nextState.status === 'success' && nextState.image) onUploaded(nextState.image);
-          setPending(false);
+          try {
+            const nextState = await action(null, new FormData(event.currentTarget));
+            setState(nextState);
+            if (nextState.status === 'success' && nextState.image) onUploaded(nextState.image);
+          } catch {
+            setState({ status: 'error', message: 'An unexpected error occurred. Please try the upload again.' });
+          } finally {
+            setPending(false);
+          }
         }}
       >
         <input name="code" type="hidden" value={code} />

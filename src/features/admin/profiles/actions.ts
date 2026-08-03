@@ -55,7 +55,7 @@ export interface ProfileActionDependencies {
   processImage(bytes: Uint8Array, declaredType: string): Promise<ProcessedProfileImage>;
   now(): Date;
   randomId(): string;
-  revalidate(path: string): void;
+  revalidate(path: string, type?: 'page' | 'layout'): void;
 }
 
 function formText(formData: FormData, name: string): string {
@@ -164,28 +164,32 @@ export async function saveProfileDraft(
   }
 
   const profile = parsed.data;
-  const { error } = await client.rpc('save_saving_profile_draft', {
-    p_code: profile.code,
-    p_content_version: profile.version,
-    p_sort_order: profile.sortOrder,
-    p_name_zh_cn: profile.nameZhCN,
-    p_name_en_gb: profile.nameEnGB,
-    p_tagline_zh_cn: profile.taglineZhCN,
-    p_tagline_en_gb: profile.taglineEnGB,
-    p_description_zh_cn: profile.descriptionZhCN,
-    p_description_en_gb: profile.descriptionEnGB,
-    p_strengths_zh_cn: profile.strengthsZhCN,
-    p_strengths_en_gb: profile.strengthsEnGB,
-    p_challenges_zh_cn: profile.challengesZhCN,
-    p_challenges_en_gb: profile.challengesEnGB,
-    p_advice_zh_cn: profile.adviceZhCN,
-    p_advice_en_gb: profile.adviceEnGB,
-    p_image_alt_zh_cn: profile.imageAltZhCN,
-    p_image_alt_en_gb: profile.imageAltEnGB,
-    p_original_image_path: profile.originalImagePath,
-    p_optimized_image_path: profile.optimizedImagePath,
-  });
-  if (error) return databaseError('The draft could not be saved. Your edits remain in the form.');
+  try {
+    const { error } = await client.rpc('save_saving_profile_draft', {
+      p_code: profile.code,
+      p_content_version: profile.version,
+      p_sort_order: profile.sortOrder,
+      p_name_zh_cn: profile.nameZhCN,
+      p_name_en_gb: profile.nameEnGB,
+      p_tagline_zh_cn: profile.taglineZhCN,
+      p_tagline_en_gb: profile.taglineEnGB,
+      p_description_zh_cn: profile.descriptionZhCN,
+      p_description_en_gb: profile.descriptionEnGB,
+      p_strengths_zh_cn: profile.strengthsZhCN,
+      p_strengths_en_gb: profile.strengthsEnGB,
+      p_challenges_zh_cn: profile.challengesZhCN,
+      p_challenges_en_gb: profile.challengesEnGB,
+      p_advice_zh_cn: profile.adviceZhCN,
+      p_advice_en_gb: profile.adviceEnGB,
+      p_image_alt_zh_cn: profile.imageAltZhCN,
+      p_image_alt_en_gb: profile.imageAltEnGB,
+      p_original_image_path: profile.originalImagePath,
+      p_optimized_image_path: profile.optimizedImagePath,
+    });
+    if (error) return databaseError('The draft could not be saved. Your edits remain in the form.');
+  } catch {
+    return databaseError('The draft could not be saved. Your edits remain in the form.');
+  }
 
   dependencies.revalidate('/admin/profiles');
   dependencies.revalidate(`/admin/profiles/${profile.code}`);
@@ -213,15 +217,17 @@ export async function publishProfile(
     };
   }
 
-  const { error } = await client.rpc('publish_saving_profile_version', {
-    p_content_version: parsed.data.version,
-  });
-  if (error) {
+  try {
+    const { error } = await client.rpc('publish_saving_profile_version', {
+      p_content_version: parsed.data.version,
+    });
+    if (error) throw new Error('publish rejected');
+  } catch {
     return databaseError('Publication failed. The current public profile set was not changed. Ensure this draft version contains all 16 profiles.');
   }
 
   dependencies.revalidate('/');
-  dependencies.revalidate('/result/[resultCode]');
+  dependencies.revalidate('/result/[resultCode]', 'page');
   dependencies.revalidate('/admin/profiles');
   return {
     status: 'success',
@@ -282,33 +288,63 @@ export async function uploadProfileImage(
   const optimizedPath = `optimized/${code}/${basename}.webp`;
   const bucket = client.storage.from('profile-images');
   const written: string[] = [];
+  let attached = false;
+  let failureMessage = 'The image upload failed. No draft paths were changed.';
+  let cleanupFailed = false;
 
-  const originalUpload = await bucket.upload(originalPath, originalBytes, {
-    contentType: image.type,
-    upsert: false,
-  });
-  if (originalUpload.error) return databaseError('The original image could not be uploaded.');
-  written.push(originalPath);
+  try {
+    const originalUpload = await bucket.upload(originalPath, originalBytes, {
+      contentType: image.type,
+      upsert: false,
+    });
+    if (originalUpload.error) {
+      failureMessage = 'The original image could not be uploaded.';
+      return databaseError(failureMessage);
+    }
+    written.push(originalPath);
 
-  const optimizedUpload = await bucket.upload(optimizedPath, processed.optimized, {
-    contentType: 'image/webp',
-    upsert: false,
-  });
-  if (optimizedUpload.error) {
-    await bucket.remove(written);
-    return databaseError('The optimized image could not be uploaded. No draft paths were changed.');
+    const optimizedUpload = await bucket.upload(optimizedPath, processed.optimized, {
+      contentType: 'image/webp',
+      upsert: false,
+    });
+    if (optimizedUpload.error) {
+      failureMessage = 'The optimized image could not be uploaded. No draft paths were changed.';
+      throw new Error('optimized upload rejected');
+    }
+    written.push(optimizedPath);
+
+    const { error } = await client.rpc('set_saving_profile_draft_images', {
+      p_code: code,
+      p_content_version: version,
+      p_original_image_path: originalPath,
+      p_optimized_image_path: optimizedPath,
+    });
+    if (error) {
+      failureMessage = 'The uploaded image could not be attached to the draft.';
+      throw new Error('draft image RPC rejected');
+    }
+    attached = true;
+  } catch {
+    if (failureMessage === 'The image upload failed. No draft paths were changed.') {
+      failureMessage = written.length === 2
+        ? 'The uploaded image could not be attached to the draft.'
+        : 'The optimized image could not be uploaded. No draft paths were changed.';
+    }
+  } finally {
+    if (!attached && written.length > 0) {
+      try {
+        const cleanup = await bucket.remove(written);
+        cleanupFailed = Boolean(cleanup.error);
+      } catch {
+        cleanupFailed = true;
+      }
+    }
   }
-  written.push(optimizedPath);
 
-  const { error } = await client.rpc('set_saving_profile_draft_images', {
-    p_code: code,
-    p_content_version: version,
-    p_original_image_path: originalPath,
-    p_optimized_image_path: optimizedPath,
-  });
-  if (error) {
-    await bucket.remove(written);
-    return databaseError('The uploaded image could not be attached to the draft.');
+  if (!attached) {
+    return databaseError(cleanupFailed
+      ? `${failureMessage} Automatic cleanup also failed; manual cleanup may be required.`
+      : failureMessage);
   }
 
   dependencies.revalidate(`/admin/profiles/${code}`);

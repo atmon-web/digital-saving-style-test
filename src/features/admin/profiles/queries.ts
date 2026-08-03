@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { profiles as seedProfiles } from '@/src/content/seed/profiles';
 import { RESULT_CODES } from '@/src/domain/profile-mapping';
 import { resultCodeSchema, type ResultCode, type SavingProfile } from '@/src/domain/types';
 
@@ -59,6 +58,8 @@ export interface AdminProfileRecord {
 export interface AdminProfilesResult {
   status: 'ready' | 'unavailable' | 'error';
   records: AdminProfileRecord[];
+  selectedVersion?: string;
+  availableVersions?: string[];
   message?: string;
 }
 
@@ -102,12 +103,43 @@ async function imageUrl(
   return error || !data?.signedUrl ? '' : data.signedUrl;
 }
 
-function newestFirst(left: ProfileRow, right: ProfileRow): number {
-  return Date.parse(right.updated_at) - Date.parse(left.updated_at);
+interface CompleteProfileVersion {
+  version: string;
+  status: 'draft' | 'published';
+  rows: ProfileRow[];
+  updatedAt: number;
+}
+
+function completeVersions(rows: ProfileRow[]): CompleteProfileVersion[] {
+  const grouped = new Map<string, ProfileRow[]>();
+  for (const row of rows.filter((candidate) => candidate.status !== 'archived')) {
+    const key = `${row.status}:${row.content_version}`;
+    grouped.set(key, [...(grouped.get(key) ?? []), row]);
+  }
+  return [...grouped.values()].flatMap((versionRows) => {
+    const codes = new Set(versionRows.map((row) => row.code));
+    const orders = new Set(versionRows.map((row) => row.sort_order));
+    if (
+      versionRows.length !== RESULT_CODES.length
+      || codes.size !== RESULT_CODES.length
+      || orders.size !== RESULT_CODES.length
+      || RESULT_CODES.some((code) => !codes.has(code))
+    ) return [];
+    return [{
+      version: versionRows[0].content_version,
+      status: versionRows[0].status as 'draft' | 'published',
+      rows: [...versionRows].sort((left, right) => left.sort_order - right.sort_order),
+      updatedAt: Math.max(...versionRows.map((row) => Date.parse(row.updated_at))),
+    }];
+  }).sort((left, right) => {
+    if (left.status !== right.status) return left.status === 'draft' ? -1 : 1;
+    return right.updatedAt - left.updatedAt;
+  });
 }
 
 export async function loadAdminProfiles(
   client: AdminProfilesClient | null,
+  requestedVersion?: string,
 ): Promise<AdminProfilesResult> {
   if (!client) {
     return {
@@ -126,22 +158,19 @@ export async function loadAdminProfiles(
     };
   }
 
-  const rows = response.data as ProfileRow[];
-  const records = await Promise.all(RESULT_CODES.map(async (code, index) => {
-    const candidates = rows.filter((row) => row.code === code && row.status !== 'archived');
-    const row = candidates.filter((candidate) => candidate.status === 'draft').sort(newestFirst)[0]
-      ?? candidates.filter((candidate) => candidate.status === 'published').sort(newestFirst)[0];
-    if (!row) {
-      const profile = seedProfiles[index];
-      return {
-        id: null,
-        profile: { ...profile, published: false },
-        status: 'missing' as const,
-        updatedAt: null,
-        previewImageUrl: profile.image.optimized,
-        previewOriginalUrl: profile.image.original,
-      };
-    }
+  const versions = completeVersions(response.data as ProfileRow[]);
+  const selected = (requestedVersion
+    ? versions.find((candidate) => candidate.version === requestedVersion)
+    : undefined) ?? versions[0];
+  if (!selected) {
+    return {
+      status: 'error',
+      records: [],
+      message: 'No complete 16-profile draft or published version is available.',
+    };
+  }
+
+  const records = await Promise.all(selected.rows.map(async (row) => {
     const profile = rowProfile(row);
     const [previewImageUrl, previewOriginalUrl] = await Promise.all([
       imageUrl(client, profile.image.optimized),
@@ -156,7 +185,12 @@ export async function loadAdminProfiles(
       previewOriginalUrl,
     };
   }));
-  return { status: 'ready', records };
+  return {
+    status: 'ready',
+    records,
+    selectedVersion: selected.version,
+    availableVersions: [...new Set(versions.map((version) => version.version))],
+  };
 }
 
 export async function loadAdminProfile(
@@ -166,31 +200,18 @@ export async function loadAdminProfile(
 ): Promise<AdminProfileRecord | null> {
   const parsedCode = resultCodeSchema.safeParse(code);
   if (!parsedCode.success) return null;
-  const loaded = await loadAdminProfiles(client);
+  const loaded = await loadAdminProfiles(client, version);
   if (loaded.status !== 'ready') return null;
   const selected = loaded.records.find((record) => record.profile.code === parsedCode.data) ?? null;
-  if (!selected || !version || selected.profile.version === version) return selected;
+  return selected;
+}
 
+export async function loadPublishedTestVersion(
+  client: AdminProfilesClient | null,
+): Promise<string | null> {
   if (!client) return null;
-  const response = await client.from('saving_profiles').select('*');
-  if (response.error || !Array.isArray(response.data)) return null;
-  const row = response.data.filter(isProfileRow).find((candidate) => (
-    candidate.code === parsedCode.data
-    && candidate.content_version === version
-    && candidate.status === 'draft'
-  ));
-  if (!row) return null;
-  const profile = rowProfile(row);
-  const [previewImageUrl, previewOriginalUrl] = await Promise.all([
-    imageUrl(client, profile.image.optimized),
-    imageUrl(client, profile.image.original),
-  ]);
-  return {
-    id: row.id,
-    profile,
-    status: 'draft',
-    updatedAt: row.updated_at,
-    previewImageUrl,
-    previewOriginalUrl,
-  };
+  const response = await client.from('published_test_settings').select('test_version');
+  if (response.error || !Array.isArray(response.data) || response.data.length !== 1) return null;
+  const value = (response.data[0] as { test_version?: unknown }).test_version;
+  return typeof value === 'string' && value.trim().length > 0 ? value : null;
 }

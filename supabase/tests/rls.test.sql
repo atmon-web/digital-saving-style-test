@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(20);
+select plan(24);
 
 insert into auth.users (id, aud, role)
 values
@@ -33,7 +33,35 @@ values
     'profile-images',
     'original/1.png',
     '{"mimetype":"image/png","size":1024}'::jsonb
+  ),
+  (
+    'profile-images',
+    'optimized/AAAA/valid.webp',
+    '{"mimetype":"image/webp","size":1024}'::jsonb
+  ),
+  (
+    'profile-images',
+    'original/unreferenced.png',
+    '{"mimetype":"image/png","size":1024}'::jsonb
   );
+
+insert into public.saving_profiles (
+  code, content_version, status, sort_order,
+  name_zh_cn, name_en_gb, tagline_zh_cn, tagline_en_gb,
+  description_zh_cn, description_en_gb,
+  strengths_zh_cn, strengths_en_gb, challenges_zh_cn, challenges_en_gb,
+  advice_zh_cn, advice_en_gb, image_alt_zh_cn, image_alt_en_gb,
+  original_image_path, optimized_image_path
+)
+select
+  code, 'v2', 'draft', sort_order,
+  name_zh_cn, name_en_gb, tagline_zh_cn, tagline_en_gb,
+  description_zh_cn, description_en_gb,
+  strengths_zh_cn, strengths_en_gb, challenges_zh_cn, challenges_en_gb,
+  advice_zh_cn, advice_en_gb, image_alt_zh_cn, image_alt_en_gb,
+  original_image_path, optimized_image_path
+from public.saving_profiles
+where status = 'published';
 
 set local role anon;
 
@@ -175,6 +203,37 @@ select lives_ok(
   'storage accepts a valid administrator original upload'
 );
 
+select throws_ok(
+  $$ select public.publish_saving_profile_version('v2') $$,
+  '23514',
+  'Profile version must match the current published test settings version.',
+  'profile publication rejects a version incompatible with published settings'
+);
+
+select lives_ok(
+  $$
+    select public.publish_saving_profile_version('v1')
+    from (
+      select public.set_saving_profile_draft_images(
+        'AAAA', 'v1', 'original/AAAA/valid.png', 'optimized/AAAA/valid.webp'
+      )
+    ) prepared
+  $$,
+  'profile publication atomically accepts a complete settings-compatible version'
+);
+
+select results_eq(
+  $$
+    select actor_user_id::text || ':' || action
+    from public.admin_content_audit
+    where action = 'profile_version_published'
+    order by created_at desc
+    limit 1
+  $$,
+  array['00000000-0000-4000-8000-000000000002:profile_version_published']::text[],
+  'profile publication audit attributes the authenticated administrator'
+);
+
 reset role;
 
 set local role service_role;
@@ -286,9 +345,9 @@ select results_eq(
     select name
     from storage.objects
     where bucket_id = 'profile-images'
-      and name = 'optimized/1.webp'
+      and name = 'optimized/AAAA/valid.webp'
   $$,
-  array['optimized/1.webp']::text[],
+  array['optimized/AAAA/valid.webp']::text[],
   'anon reads a published profile optimized object'
 );
 
@@ -302,14 +361,25 @@ select is_empty(
   'anon cannot read an unreferenced optimized object'
 );
 
+select results_eq(
+  $$
+    select name
+    from storage.objects
+    where bucket_id = 'profile-images'
+      and name = 'original/AAAA/valid.png'
+  $$,
+  array['original/AAAA/valid.png']::text[],
+  'anon reads an exactly referenced published original profile object'
+);
+
 select is_empty(
   $$
     select name
     from storage.objects
     where bucket_id = 'profile-images'
-      and name = 'original/1.png'
+      and name = 'original/unreferenced.png'
   $$,
-  'anon cannot read an original profile object'
+  'anon cannot read an unreferenced original profile object'
 );
 
 reset role;

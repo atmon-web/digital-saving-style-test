@@ -22,17 +22,27 @@ async function readProfilesIdentity(client: AdminAuthClient | null): Promise<Adm
   }
 }
 
-export default async function AdminProfilesPage() {
+export default async function AdminProfilesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ version?: string | string[] }>;
+}) {
+  const query = await searchParams;
+  const requestedVersion = typeof query.version === 'string' ? query.version : undefined;
   const client = await createServerSupabaseClient();
   const identity = await readProfilesIdentity(client as unknown as AdminAuthClient | null);
   if (!identity) {
     return <main className="grid min-h-screen place-items-center p-5"><p role="alert">Access denied.</p></main>;
   }
-  const result = await loadAdminProfiles(client as unknown as AdminProfilesClient | null);
+  const result = await loadAdminProfiles(client as unknown as AdminProfilesClient | null, requestedVersion);
   return (
     <AdminShell identity={identity} signOutAction={logoutAction}>
       {result.status === 'ready'
-        ? <ProfileGrid records={result.records} />
+        ? <ProfileGrid
+            records={result.records}
+            selectedVersion={result.selectedVersion!}
+            availableVersions={result.availableVersions!}
+          />
         : <p className="rounded-[var(--radius-md)] border-2 border-[var(--warning)] bg-[var(--soft-yellow)]/25 p-5" role="alert">{result.message}</p>}
     </AdminShell>
   );

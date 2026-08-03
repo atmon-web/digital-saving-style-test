@@ -90,6 +90,18 @@ describe('profile draft actions', () => {
     }));
   });
 
+  it('rejects excessive bilingual copy and array counts before the draft RPC', async () => {
+    const { dependencies, rpc } = actionDependencies();
+    const form = validProfileForm();
+    form.set('descriptionEnGB', 'x'.repeat(4_001));
+    for (let index = 0; index < 9; index += 1) form.append('strengthsEnGB', `extra-${index}`);
+
+    await expect(saveProfileDraft(null, form, dependencies)).resolves.toMatchObject({
+      status: 'invalid',
+    });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it('publishes only through the complete-version transaction and attributes the current admin', async () => {
     const { dependencies, rpc } = actionDependencies();
     const form = new FormData();
@@ -105,6 +117,7 @@ describe('profile draft actions', () => {
     expect(rpc).toHaveBeenCalledWith('publish_saving_profile_version', {
       p_content_version: 'v2',
     });
+    expect(dependencies.revalidate).toHaveBeenCalledWith('/result/[resultCode]', 'page');
   });
 });
 
@@ -134,6 +147,18 @@ describe('profile image uploads', () => {
     await expect(uploadProfileImage(null, uploadForm(file), dependencies)).resolves.toMatchObject({
       status: 'invalid',
       message: expect.stringMatching(/dimensions/i),
+    });
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('rejects a decoded MIME mismatch before any storage write', async () => {
+    const { dependencies, upload } = actionDependencies({
+      processImage: vi.fn().mockRejectedValue(new Error('declared PNG decoded as JPEG')),
+    });
+    const file = new File([new Uint8Array([1, 2, 3])], 'avatar.png', { type: 'image/png' });
+
+    await expect(uploadProfileImage(null, uploadForm(file), dependencies)).resolves.toMatchObject({
+      status: 'invalid',
     });
     expect(upload).not.toHaveBeenCalled();
   });
@@ -179,5 +204,45 @@ describe('profile image uploads', () => {
     expect(remove).toHaveBeenCalledWith([
       'original/AAAA/20260803T060000000Z-unique-id.png',
     ]);
+  });
+
+  it('cleans the original when the optimized upload throws', async () => {
+    const { dependencies, upload, remove } = actionDependencies();
+    upload.mockResolvedValueOnce({ error: null }).mockRejectedValueOnce(new Error('network lost'));
+    const file = new File([new Uint8Array([1, 2, 3])], 'avatar.png', { type: 'image/png' });
+
+    await expect(uploadProfileImage(null, uploadForm(file), dependencies)).resolves.toMatchObject({
+      status: 'error',
+    });
+    expect(remove).toHaveBeenCalledWith(['original/AAAA/20260803T060000000Z-unique-id.png']);
+  });
+
+  it.each(['returned', 'thrown'])('cleans both new objects when the draft RPC is %s failure', async (mode) => {
+    const { dependencies, rpc, remove } = actionDependencies();
+    if (mode === 'returned') rpc.mockResolvedValue({ data: null, error: { message: 'rejected' } });
+    else rpc.mockRejectedValue(new Error('network lost'));
+    const file = new File([new Uint8Array([1, 2, 3])], 'avatar.png', { type: 'image/png' });
+
+    await expect(uploadProfileImage(null, uploadForm(file), dependencies)).resolves.toMatchObject({
+      status: 'error',
+    });
+    expect(remove).toHaveBeenCalledWith([
+      'original/AAAA/20260803T060000000Z-unique-id.png',
+      'optimized/AAAA/20260803T060000000Z-unique-id.webp',
+    ]);
+  });
+
+  it('reports cleanup failure and never includes a prior asset in the removal set', async () => {
+    const { dependencies, upload, remove } = actionDependencies();
+    upload.mockResolvedValueOnce({ error: null }).mockRejectedValueOnce(new Error('network lost'));
+    remove.mockRejectedValue(new Error('cleanup unavailable'));
+    const file = new File([new Uint8Array([1, 2, 3])], 'avatar.png', { type: 'image/png' });
+
+    await expect(uploadProfileImage(null, uploadForm(file), dependencies)).resolves.toMatchObject({
+      status: 'error',
+      message: expect.stringMatching(/manual cleanup/i),
+    });
+    expect(remove).toHaveBeenCalledWith(['original/AAAA/20260803T060000000Z-unique-id.png']);
+    expect(remove).not.toHaveBeenCalledWith(expect.arrayContaining(['/images/profiles/original/1.png']));
   });
 });

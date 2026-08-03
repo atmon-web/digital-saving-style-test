@@ -11,6 +11,7 @@ import {
   type ProfileActionState,
 } from './actions';
 import { ImageUpload, type ProfileImageAction } from './image-upload';
+import { PROFILE_TEXT_LIMITS } from './profile-schema';
 
 export type ProfileFormAction = (
   previousState: ProfileActionState | null,
@@ -19,6 +20,7 @@ export type ProfileFormAction = (
 
 interface ProfileFormProps {
   profile: SavingProfile;
+  draftVersion?: string;
   imagePreviewUrl?: string;
   saveAction?: ProfileFormAction;
   publishAction?: ProfileFormAction;
@@ -30,19 +32,16 @@ type ListField = 'strengths' | 'challenges';
 
 const languageName: Record<Language, string> = { zhCN: 'Chinese', enGB: 'English' };
 
-function draftVersion(profile: SavingProfile): string {
-  return profile.published ? `${profile.version}-draft` : profile.version;
-}
-
 export function ProfileForm({
   profile,
+  draftVersion,
   imagePreviewUrl,
   saveAction = saveProfileDraft,
   publishAction = publishProfile,
   uploadAction,
 }: ProfileFormProps) {
   const [draft, setDraft] = useState(profile);
-  const [version, setVersion] = useState(() => draftVersion(profile));
+  const [version] = useState(() => profile.published ? (draftVersion ?? profile.version) : profile.version);
   const [language, setLanguage] = useState<Language>('zhCN');
   const [dirty, setDirty] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
@@ -56,7 +55,22 @@ export function ProfileForm({
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
+    const guardInternalNavigation = (event: MouseEvent) => {
+      if (!dirty || event.defaultPrevented || event.button !== 0) return;
+      const target = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      if (!(target instanceof HTMLAnchorElement) || target.target || target.hasAttribute('download')) return;
+      const destination = new URL(target.href, window.location.href);
+      if (destination.origin !== window.location.origin) return;
+      if (!window.confirm('Discard unsaved profile changes?')) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    document.addEventListener('click', guardInternalNavigation, true);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      document.removeEventListener('click', guardInternalNavigation, true);
+    };
   }, [dirty]);
 
   const fields = useMemo(() => ({
@@ -119,10 +133,15 @@ export function ProfileForm({
     setPending(action);
     const formData = makeFormData();
     if (action === 'publish') formData.set('acknowledgeCompleteVersion', String(acknowledged));
-    const result = await (action === 'save' ? saveAction : publishAction)(null, formData);
-    setState(result);
-    if (result.status === 'success') setDirty(false);
-    setPending(null);
+    try {
+      const result = await (action === 'save' ? saveAction : publishAction)(null, formData);
+      setState(result);
+      if (result.status === 'success') setDirty(false);
+    } catch {
+      setState({ status: 'error', message: 'An unexpected error occurred. Your edits remain in the form.' });
+    } finally {
+      setPending(null);
+    }
   }
 
   return (
@@ -144,8 +163,8 @@ export function ProfileForm({
               Draft version
               <input
                 className="rounded-[var(--radius-sm)] border-2 border-[var(--ink)] bg-white p-3"
-                onChange={(event) => { setVersion(event.target.value); setDirty(true); }}
                 required
+                readOnly
                 value={version}
               />
             </label>
@@ -176,6 +195,7 @@ export function ProfileForm({
                   aria-label={fields[locale][field]}
                   className="rounded-[var(--radius-sm)] border-2 border-[var(--ink)] bg-white p-3"
                   onChange={(event) => updateText(field, locale, event.target.value)}
+                  maxLength={field === 'name' ? PROFILE_TEXT_LIMITS.name : PROFILE_TEXT_LIMITS.tagline}
                   required
                   value={draft[field][locale]}
                 />
@@ -187,6 +207,7 @@ export function ProfileForm({
                 aria-label={fields[locale].description}
                 className="min-h-40 rounded-[var(--radius-sm)] border-2 border-[var(--ink)] bg-white p-3"
                 onChange={(event) => updateText('description', locale, event.target.value)}
+                maxLength={PROFILE_TEXT_LIMITS.description}
                 required
                 value={draft.description[locale]}
               />
@@ -205,6 +226,7 @@ export function ProfileForm({
                           aria-label={`${languageName[locale]} ${singular} ${index + 1}`}
                           className="min-w-0 flex-1 rounded-[var(--radius-sm)] border-2 border-[var(--ink)] bg-white p-3"
                           onChange={(event) => updateList(field, locale, values.map((item, itemIndex) => itemIndex === index ? event.target.value : item))}
+                          maxLength={PROFILE_TEXT_LIMITS.listItem}
                           required
                           value={value}
                         />
@@ -222,6 +244,7 @@ export function ProfileForm({
                     <button
                       aria-label={`Add ${languageName[locale]} ${singular}`}
                       className="rounded-full border-2 border-[var(--ink)] px-4 py-2 font-semibold"
+                      disabled={values.length >= PROFILE_TEXT_LIMITS.listItems}
                       onClick={() => updateList(field, locale, [...values, ''])}
                       type="button"
                     >
@@ -237,6 +260,7 @@ export function ProfileForm({
                 aria-label={fields[locale].advice}
                 className="min-h-28 rounded-[var(--radius-sm)] border-2 border-[var(--ink)] bg-white p-3"
                 onChange={(event) => updateText('advice', locale, event.target.value)}
+                maxLength={PROFILE_TEXT_LIMITS.advice}
                 required
                 value={draft.advice[locale]}
               />
@@ -253,6 +277,7 @@ export function ProfileForm({
                     image: { ...current.image, alt: { ...current.image.alt, [locale]: event.target.value } },
                   }));
                 }}
+                maxLength={PROFILE_TEXT_LIMITS.imageAlt}
                 required
                 value={draft.image.alt[locale]}
               />
@@ -292,9 +317,6 @@ export function ProfileForm({
           <Link
             className="rounded-full px-6 py-3 font-bold underline underline-offset-4"
             href="/admin/profiles"
-            onClick={(event) => {
-              if (dirty && !window.confirm('Discard unsaved profile changes?')) event.preventDefault();
-            }}
           >
             Cancel
           </Link>
