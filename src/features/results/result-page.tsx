@@ -15,7 +15,13 @@ import {
   type Locale,
   type ResultCode,
 } from '@/src/domain/types';
-import { generateResultCode, getNeighbourCode, type TestResult } from '@/src/domain/scoring';
+import {
+  classifyAverage,
+  generateResultCode,
+  getNeighbourCode,
+  resolveDimension,
+  type TestResult,
+} from '@/src/domain/scoring';
 import { RESULT_SNAPSHOT_STORAGE_KEY } from '@/src/features/assessment/assessment-provider';
 import {
   generateShareImage,
@@ -70,6 +76,19 @@ function parseLocalResult(raw: string | null, resultCode: ResultCode): TestResul
       return null;
     }
     const dimensions = snapshot.result.dimensions;
+    for (const dimension of DIMENSIONS) {
+      const stored = dimensions[dimension];
+      const classification = classifyAverage(stored.average);
+      const canonical = resolveDimension(
+        stored.average,
+        classification.needsFollowUp ? stored.side : undefined,
+      );
+      if (
+        stored.side !== canonical.side
+        || stored.percentage !== canonical.percentage
+        || stored.usedFollowUp !== canonical.usedFollowUp
+      ) return null;
+    }
     const generatedCode = generateResultCode(Object.fromEntries(DIMENSIONS.map(
       (dimension) => [dimension, dimensions[dimension].side],
     )) as Record<Dimension, 'A' | 'B'>);

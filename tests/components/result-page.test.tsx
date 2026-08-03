@@ -60,6 +60,12 @@ function personalisedStorage(snapshot = personalisedSnapshot()): Storage {
   return storage;
 }
 
+function rawResultStorage(raw: string): Storage {
+  const storage = new MemoryStorage();
+  storage.setItem(RESULT_SNAPSHOT_STORAGE_KEY, raw);
+  return storage;
+}
+
 afterEach(() => {
   cleanup();
   document.documentElement.lang = 'en';
@@ -212,6 +218,120 @@ describe('result page', () => {
   it('uses the generic state when stored dimension sides do not encode the route code', () => {
     const snapshot = personalisedSnapshot();
     snapshot.result.dimensions.collection.side = 'B';
+
+    render(
+      <ResultPage
+        resultCode="ABAB"
+        initialLocale="zh-CN"
+        resultStorage={personalisedStorage(snapshot)}
+      />,
+    );
+
+    expect(screen.getByText('完成测试以查看你的具体位置')).toBeInTheDocument();
+    expect(screen.queryAllByRole('meter')).toHaveLength(0);
+  });
+
+  it('uses the generic state for malformed snapshot JSON', () => {
+    render(
+      <ResultPage
+        resultCode="ABAB"
+        initialLocale="zh-CN"
+        resultStorage={rawResultStorage('{not-json')}
+      />,
+    );
+
+    expect(screen.getByText('完成测试以查看你的具体位置')).toBeInTheDocument();
+    expect(screen.queryAllByRole('meter')).toHaveLength(0);
+  });
+
+  it('uses the generic state for an incomplete dimension snapshot', () => {
+    const snapshot = personalisedSnapshot();
+    delete (snapshot.result.dimensions as Partial<typeof snapshot.result.dimensions>).retention;
+
+    render(
+      <ResultPage
+        resultCode="ABAB"
+        initialLocale="zh-CN"
+        resultStorage={personalisedStorage(snapshot)}
+      />,
+    );
+
+    expect(screen.getByText('完成测试以查看你的具体位置')).toBeInTheDocument();
+    expect(screen.queryAllByRole('meter')).toHaveLength(0);
+  });
+
+  it.each([
+    ['route code differs from stored code', 'AAAB', personalisedSnapshot()],
+    ['stored code differs from route code', 'ABAB', {
+      ...personalisedSnapshot(),
+      result: { ...personalisedSnapshot().result, code: 'AAAB' },
+    }],
+  ])('uses the generic state when %s', (_case, routeCode, snapshot) => {
+    render(
+      <ResultPage
+        resultCode={routeCode}
+        initialLocale="zh-CN"
+        resultStorage={personalisedStorage(snapshot)}
+      />,
+    );
+
+    expect(screen.getByText('完成测试以查看你的具体位置')).toBeInTheDocument();
+    expect(screen.queryAllByRole('meter')).toHaveLength(0);
+  });
+
+  it('uses the generic state for an inconsistent stored neighbour', () => {
+    const snapshot = personalisedSnapshot();
+    snapshot.result.neighbourCode = 'AAAA';
+
+    render(
+      <ResultPage
+        resultCode="ABAB"
+        initialLocale="zh-CN"
+        resultStorage={personalisedStorage(snapshot)}
+      />,
+    );
+
+    expect(screen.getByText('完成测试以查看你的具体位置')).toBeInTheDocument();
+    expect(screen.queryAllByRole('meter')).toHaveLength(0);
+  });
+
+  it.each([
+    ['out-of-range percentage', (snapshot: ReturnType<typeof personalisedSnapshot>) => {
+      snapshot.result.dimensions.organization.percentage = 101;
+    }],
+    ['non-finite average encoded by JSON', (snapshot: ReturnType<typeof personalisedSnapshot>) => {
+      snapshot.result.dimensions.organization.average = Number.NaN;
+    }],
+  ])('uses the generic state for %s', (_case, corrupt) => {
+    const snapshot = personalisedSnapshot();
+    corrupt(snapshot);
+
+    render(
+      <ResultPage
+        resultCode="ABAB"
+        initialLocale="zh-CN"
+        resultStorage={personalisedStorage(snapshot)}
+      />,
+    );
+
+    expect(screen.getByText('完成测试以查看你的具体位置')).toBeInTheDocument();
+    expect(screen.queryAllByRole('meter')).toHaveLength(0);
+  });
+
+  it.each([
+    ['in-range percentage differs from the average', (snapshot: ReturnType<typeof personalisedSnapshot>) => {
+      snapshot.result.dimensions.organization.percentage = 0;
+    }],
+    ['side differs from the non-ambiguous average', (snapshot: ReturnType<typeof personalisedSnapshot>) => {
+      snapshot.result.dimensions.collection.average = 4.2;
+      snapshot.result.dimensions.collection.percentage = 80;
+    }],
+    ['usedFollowUp is false for an ambiguous average', (snapshot: ReturnType<typeof personalisedSnapshot>) => {
+      snapshot.result.dimensions.collection.usedFollowUp = false;
+    }],
+  ])('uses the generic state when canonical dimension integrity fails: %s', (_case, corrupt) => {
+    const snapshot = personalisedSnapshot();
+    corrupt(snapshot);
 
     render(
       <ResultPage
