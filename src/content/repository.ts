@@ -27,10 +27,19 @@ const version = z.string().trim().min(1);
 
 const settingsRowSchema = z.object({
   stable_key: z.literal('default'),
+  home_title_zh_cn: nonEmptyText,
+  home_title_en_gb: nonEmptyText,
+  home_description_zh_cn: nonEmptyText,
+  home_description_en_gb: nonEmptyText,
+  disclaimer_zh_cn: nonEmptyText,
+  disclaimer_en_gb: nonEmptyText,
+  result_card_site_name_zh_cn: nonEmptyText,
+  result_card_site_name_en_gb: nonEmptyText,
   a_threshold: z.coerce.number(),
   b_threshold: z.coerce.number(),
   dynamic_follow_up_enabled: z.boolean(),
   allow_anonymous_results: z.boolean(),
+  maintenance_mode: z.boolean(),
   default_language: localeSchema,
   test_version: version,
   question_version: version,
@@ -202,10 +211,21 @@ async function readRemoteBundle(client: PublishedContentClient): Promise<Content
   const parsedSettingsRows = z.array(settingsRowSchema).length(1).parse(settingsRows);
   const settingsRow = parsedSettingsRows[0];
   const settings: TestSettings = {
+    homeTitle: { zhCN: settingsRow.home_title_zh_cn, enGB: settingsRow.home_title_en_gb },
+    homeDescription: {
+      zhCN: settingsRow.home_description_zh_cn,
+      enGB: settingsRow.home_description_en_gb,
+    },
+    disclaimer: { zhCN: settingsRow.disclaimer_zh_cn, enGB: settingsRow.disclaimer_en_gb },
+    resultCardSiteName: {
+      zhCN: settingsRow.result_card_site_name_zh_cn,
+      enGB: settingsRow.result_card_site_name_en_gb,
+    },
     lowerThreshold: settingsRow.a_threshold,
     upperThreshold: settingsRow.b_threshold,
     dynamicFollowUpEnabled: settingsRow.dynamic_follow_up_enabled,
     anonymousCollectionEnabled: settingsRow.allow_anonymous_results,
+    maintenanceMode: settingsRow.maintenance_mode,
     defaultLocale: settingsRow.default_language,
     testVersion: settingsRow.test_version,
     questionVersion: settingsRow.question_version,

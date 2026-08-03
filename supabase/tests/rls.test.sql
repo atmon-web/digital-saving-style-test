@@ -94,7 +94,7 @@ set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000002';
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-000000000002","role":"authenticated"}';
 set local role authenticated;
 
-select lives_ok(
+select throws_ok(
   $$
     insert into public.questions (
       stable_key,
@@ -116,32 +116,19 @@ select lives_ok(
       'draft'
     )
   $$,
-  'admin writes a draft'
+  '42501',
+  null,
+  'admin cannot bypass the question draft RPC'
 );
 
-select lives_ok(
+select throws_ok(
   $$
-    insert into public.questions (
-      stable_key,
-      display_order,
-      text_zh_cn,
-      text_en_gb,
-      dimension,
-      scoring_direction,
-      question_version,
-      status
-    ) values (
-      'policy-published',
-      902,
-      '已发布',
-      'Published',
-      'collection',
-      'forward',
-      'policy-test',
-      'published'
-    )
+    update public.test_settings set maintenance_mode = true
+    where status = 'published'
   $$,
-  'admin publishes content'
+  '42501',
+  null,
+  'admin cannot bypass the settings draft RPC'
 );
 
 reset role;
@@ -151,11 +138,11 @@ select results_eq(
   $$
     select stable_key
     from public.published_questions
-    where stable_key like 'policy-%'
+    where stable_key in ('q1', 'policy-draft')
     order by stable_key
   $$,
-  array['policy-published']::text[],
-  'public views filter out drafts'
+  array['q1']::text[],
+  'public question view exposes only the published set'
 );
 
 reset role;

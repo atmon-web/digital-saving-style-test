@@ -50,10 +50,15 @@ export interface SavingProfile {
 }
 
 export interface TestSettings {
+  homeTitle: LocalizedText;
+  homeDescription: LocalizedText;
+  disclaimer: LocalizedText;
+  resultCardSiteName: LocalizedText;
   lowerThreshold: number;
   upperThreshold: number;
   dynamicFollowUpEnabled: boolean;
   anonymousCollectionEnabled: boolean;
+  maintenanceMode: boolean;
   defaultLocale: Locale;
   testVersion: string;
   questionVersion: string;
@@ -130,10 +135,15 @@ export const savingProfileSchema: z.ZodType<SavingProfile> = z.object({
 });
 
 export const testSettingsSchema: z.ZodType<TestSettings> = z.object({
+  homeTitle: localizedTextSchema,
+  homeDescription: localizedTextSchema,
+  disclaimer: localizedTextSchema,
+  resultCardSiteName: localizedTextSchema,
   lowerThreshold: z.number().min(1).max(5),
   upperThreshold: z.number().min(1).max(5),
   dynamicFollowUpEnabled: z.boolean(),
   anonymousCollectionEnabled: z.boolean(),
+  maintenanceMode: z.boolean(),
   defaultLocale: localeSchema,
   testVersion: versionSchema,
   questionVersion: versionSchema,

@@ -455,7 +455,7 @@ const HOME_COPY = {
 } as const;
 
 export function AssessmentHomeScreen() {
-  const { locale, switchLocale, createNewSession, navigator } = useAssessment();
+  const { content, locale, switchLocale, createNewSession, navigator } = useAssessment();
   const copy = HOME_COPY[locale];
 
   function start(): void {
@@ -470,8 +470,8 @@ export function AssessmentHomeScreen() {
           <p className="text-sm font-bold uppercase tracking-[0.18em] text-[var(--ink-muted)]">{copy.eyebrow}</p>
           <LanguageSwitch locale={locale} onChange={switchLocale} />
         </div>
-        <h1 className="max-w-3xl text-balance text-4xl font-black leading-tight sm:text-6xl">{copy.title}</h1>
-        <p className="max-w-2xl text-lg leading-relaxed text-[var(--ink-muted)]">{copy.intro}</p>
+        <h1 className="max-w-3xl text-balance text-4xl font-black leading-tight sm:text-6xl">{resolveText(content.settings.homeTitle, locale)}</h1>
+        <p className="max-w-2xl text-lg leading-relaxed text-[var(--ink-muted)]">{resolveText(content.settings.homeDescription, locale)}</p>
         <p className="inline-flex rounded-full border-2 border-[var(--ink)] bg-[var(--soft-yellow)] px-4 py-2 font-bold">{copy.duration}</p>
         <ul className="grid gap-3 sm:grid-cols-2">
           {copy.dimensions.map((dimension, index) => (
@@ -483,10 +483,15 @@ export function AssessmentHomeScreen() {
         </ul>
         <div className="space-y-2 text-sm leading-relaxed text-[var(--ink-muted)]">
           <p>{copy.privacy}</p>
-          <p className="font-semibold">{copy.disclaimer}</p>
+          <p className="font-semibold">{resolveText(content.settings.disclaimer, locale)}</p>
         </div>
+        {content.settings.maintenanceMode ? (
+          <p className="rounded-[var(--radius-sm)] bg-[var(--soft-yellow)] p-4 font-semibold" role="status">
+            {locale === 'zh-CN' ? '测试正在维护中，请稍后再来。' : 'The assessment is under maintenance. Please return later.'}
+          </p>
+        ) : null}
         <div className="flex flex-wrap items-center gap-4">
-          <CalmButton onClick={start}>{copy.start}</CalmButton>
+          <CalmButton disabled={content.settings.maintenanceMode} onClick={start}>{copy.start}</CalmButton>
           <a href="/about" className="inline-flex min-h-11 items-center px-2 font-semibold underline decoration-2 underline-offset-4">
             {locale === 'zh-CN' ? '了解方法与隐私' : 'About the method and privacy'}
           </a>

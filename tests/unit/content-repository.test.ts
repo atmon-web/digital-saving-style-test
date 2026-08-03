@@ -18,10 +18,19 @@ function publishedRows(): Record<string, unknown[]> {
   return {
     [VIEW_NAMES.settings]: [{
       stable_key: 'default',
+      home_title_zh_cn: seedContent.settings.homeTitle.zhCN,
+      home_title_en_gb: seedContent.settings.homeTitle.enGB,
+      home_description_zh_cn: seedContent.settings.homeDescription.zhCN,
+      home_description_en_gb: seedContent.settings.homeDescription.enGB,
+      disclaimer_zh_cn: seedContent.settings.disclaimer.zhCN,
+      disclaimer_en_gb: seedContent.settings.disclaimer.enGB,
+      result_card_site_name_zh_cn: seedContent.settings.resultCardSiteName.zhCN,
+      result_card_site_name_en_gb: seedContent.settings.resultCardSiteName.enGB,
       a_threshold: seedContent.settings.lowerThreshold,
       b_threshold: seedContent.settings.upperThreshold,
       dynamic_follow_up_enabled: seedContent.settings.dynamicFollowUpEnabled,
       allow_anonymous_results: seedContent.settings.anonymousCollectionEnabled,
+      maintenance_mode: seedContent.settings.maintenanceMode,
       default_language: seedContent.settings.defaultLocale,
       test_version: seedContent.settings.testVersion,
       question_version: seedContent.settings.questionVersion,
@@ -99,6 +108,19 @@ describe('public content repository', () => {
     expect(result.fingerprint).toBe(createContentFingerprint(result));
     expect(result.fingerprint).not.toBe(createContentFingerprint(seedContent));
     expect(result.questions[0]?.text.enGB).toBe('Remote question');
+  });
+
+  it('exposes published bilingual homepage, disclaimer and site-name settings', async () => {
+    const rows = publishedRows();
+    const settings = rows[VIEW_NAMES.settings][0] as Record<string, unknown>;
+    settings.home_title_en_gb = 'Remote homepage title';
+    settings.disclaimer_zh_cn = '远程免责声明';
+
+    const result = await createContentRepository(fakeClient(rows)).getBundle('en-GB');
+
+    expect(result.settings.homeTitle.enGB).toBe('Remote homepage title');
+    expect(result.settings.disclaimer.zhCN).toBe('远程免责声明');
+    expect(result.settings.maintenanceMode).toBe(false);
   });
 
   it('routes published private-bucket image paths through the stable public image endpoint', async () => {

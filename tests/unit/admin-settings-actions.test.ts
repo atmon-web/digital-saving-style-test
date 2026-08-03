@@ -1,0 +1,275 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('server-only', () => ({}));
+
+import { followUps, questions } from '@/src/content/seed';
+import {
+  saveQuestionDraft,
+  type QuestionActionDependencies,
+} from '@/src/features/admin/questions/actions';
+import { validateQuestionDraft } from '@/src/features/admin/questions/validation';
+import {
+  publishAssessmentVersion,
+  saveSettingsDraft,
+  type SettingsActionDependencies,
+} from '@/src/features/admin/settings/actions';
+import {
+  validateSettingsDraft,
+  validateThresholds,
+} from '@/src/features/admin/settings/validation';
+
+function validSettings() {
+  return {
+    homeTitle: { zhCN: '数字保存风格', enGB: 'Digital Saving Style' },
+    homeDescription: { zhCN: '中文介绍', enGB: 'English introduction' },
+    disclaimer: { zhCN: '不是诊断。', enGB: 'This is not a diagnosis.' },
+    resultCardSiteName: { zhCN: '保存风格', enGB: 'Saving Style' },
+    lowerThreshold: 2.79,
+    upperThreshold: 3.21,
+    dynamicFollowUpEnabled: true,
+    anonymousCollectionEnabled: false,
+    maintenanceMode: false,
+    defaultLocale: 'zh-CN' as const,
+    testVersion: 'test-v2',
+    questionVersion: 'questions-v2',
+    scoringVersion: 'scoring-v1',
+    acknowledgeScoringChange: false,
+  };
+}
+
+function questionForm() {
+  const form = new FormData();
+  form.set('questionVersion', 'questions-v2');
+  form.set('questions', JSON.stringify(questions.map((question) => ({
+    ...question,
+    version: 'questions-v2',
+  }))));
+  form.set('followUps', JSON.stringify(followUps.map((followUp) => ({
+    ...followUp,
+    version: 'questions-v2',
+  }))));
+  return form;
+}
+
+function settingsForm(overrides: Record<string, string> = {}) {
+  const settings = validSettings();
+  const form = new FormData();
+  for (const [name, value] of Object.entries({
+    homeTitleZhCN: settings.homeTitle.zhCN,
+    homeTitleEnGB: settings.homeTitle.enGB,
+    homeDescriptionZhCN: settings.homeDescription.zhCN,
+    homeDescriptionEnGB: settings.homeDescription.enGB,
+    disclaimerZhCN: settings.disclaimer.zhCN,
+    disclaimerEnGB: settings.disclaimer.enGB,
+    resultCardSiteNameZhCN: settings.resultCardSiteName.zhCN,
+    resultCardSiteNameEnGB: settings.resultCardSiteName.enGB,
+    lowerThreshold: String(settings.lowerThreshold),
+    upperThreshold: String(settings.upperThreshold),
+    currentLowerThreshold: String(settings.lowerThreshold),
+    currentUpperThreshold: String(settings.upperThreshold),
+    dynamicFollowUpEnabled: 'true',
+    anonymousCollectionEnabled: 'false',
+    maintenanceMode: 'false',
+    defaultLocale: settings.defaultLocale,
+    testVersion: settings.testVersion,
+    questionVersion: settings.questionVersion,
+    scoringVersion: settings.scoringVersion,
+    currentScoringVersion: settings.scoringVersion,
+    acknowledgeScoringChange: 'false',
+    ...overrides,
+  })) form.set(name, value);
+  return form;
+}
+
+function dependencies() {
+  const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
+  const client = { rpc };
+  const authorize = vi.fn().mockResolvedValue({ userId: 'admin-1', email: 'admin@example.test' });
+  const revalidate = vi.fn();
+  return {
+    rpc,
+    authorize,
+    revalidate,
+    question: {
+      createClient: vi.fn().mockResolvedValue(client),
+      authorize,
+      revalidate,
+    } satisfies QuestionActionDependencies,
+    settings: {
+      createClient: vi.fn().mockResolvedValue(client),
+      authorize,
+      revalidate,
+    } satisfies SettingsActionDependencies,
+  };
+}
+
+describe('assessment administration validation', () => {
+  it('accepts bounded ordered thresholds and rejects reversed or out-of-range thresholds', () => {
+    expect(validateThresholds({ lowerThreshold: 2.79, upperThreshold: 3.21 }).success).toBe(true);
+    expect(validateThresholds({ lowerThreshold: 3.5, upperThreshold: 3.2 }).success).toBe(false);
+    expect(validateThresholds({ lowerThreshold: 0.9, upperThreshold: 3.21 }).success).toBe(false);
+  });
+
+  it('requires exactly q1..q24 with unique fixed order, fixed dimensions and scoring directions', () => {
+    const valid = validateQuestionDraft({
+      questionVersion: 'questions-v2',
+      questions: questions.map((question) => ({ ...question, version: 'questions-v2' })),
+      followUps: followUps.map((followUp) => ({ ...followUp, version: 'questions-v2' })),
+    });
+    expect(valid.success).toBe(true);
+
+    const duplicate = questions.map((question) => ({ ...question, version: 'questions-v2' }));
+    duplicate[23] = { ...duplicate[23], id: 'q1' };
+    expect(validateQuestionDraft({
+      questionVersion: 'questions-v2', questions: duplicate, followUps,
+    }).success).toBe(false);
+
+    const wrongRule = questions.map((question) => ({ ...question, version: 'questions-v2' }));
+    wrongRule[0] = { ...wrongRule[0], scoringDirection: 'forward' };
+    expect(validateQuestionDraft({
+      questionVersion: 'questions-v2', questions: wrongRule, followUps,
+    }).success).toBe(false);
+  });
+
+  it('requires six active questions per dimension and exactly one active follow-up per dimension', () => {
+    expect(validateQuestionDraft({
+      questionVersion: 'questions-v2',
+      questions: questions.map((question, index) => ({
+        ...question, version: 'questions-v2', active: index !== 0,
+      })),
+      followUps: followUps.map((followUp) => ({ ...followUp, version: 'questions-v2' })),
+    }).success).toBe(false);
+    expect(validateQuestionDraft({
+      questionVersion: 'questions-v2',
+      questions: questions.map((question) => ({ ...question, version: 'questions-v2' })),
+      followUps: followUps.slice(0, 3),
+    }).success).toBe(false);
+  });
+
+  it('fails safe when dynamic follow-ups are disabled but an attainable average is ambiguous', () => {
+    expect(validateSettingsDraft({
+      ...validSettings(), dynamicFollowUpEnabled: false,
+    }).success).toBe(false);
+    expect(validateSettingsDraft({
+      ...validSettings(),
+      lowerThreshold: 3.01,
+      upperThreshold: 3.15,
+      dynamicFollowUpEnabled: false,
+    }).success).toBe(true);
+  });
+
+  it('requires coherent distinct versions when questions or scoring rules change', () => {
+    expect(validateSettingsDraft({
+      ...validSettings(),
+      lowerThreshold: 2.7,
+      acknowledgeScoringChange: true,
+      currentLowerThreshold: 2.79,
+      currentUpperThreshold: 3.21,
+      currentScoringVersion: 'scoring-v1',
+    }).success).toBe(false);
+    expect(validateSettingsDraft({
+      ...validSettings(),
+      lowerThreshold: 2.7,
+      scoringVersion: 'scoring-v2',
+      acknowledgeScoringChange: true,
+      currentLowerThreshold: 2.79,
+      currentUpperThreshold: 3.21,
+      currentScoringVersion: 'scoring-v1',
+    }).success).toBe(true);
+  });
+
+  it('treats a dynamic follow-up toggle as a scoring-version change', () => {
+    expect(validateSettingsDraft({
+      ...validSettings(),
+      lowerThreshold: 3.01,
+      upperThreshold: 3.15,
+      dynamicFollowUpEnabled: false,
+      currentLowerThreshold: 3.01,
+      currentUpperThreshold: 3.15,
+      currentDynamicFollowUpEnabled: true,
+      currentScoringVersion: 'scoring-v1',
+    }).success).toBe(false);
+    expect(validateSettingsDraft({
+      ...validSettings(),
+      lowerThreshold: 3.01,
+      upperThreshold: 3.15,
+      dynamicFollowUpEnabled: false,
+      scoringVersion: 'scoring-v2',
+      acknowledgeScoringChange: true,
+      currentLowerThreshold: 3.01,
+      currentUpperThreshold: 3.15,
+      currentDynamicFollowUpEnabled: true,
+      currentScoringVersion: 'scoring-v1',
+    }).success).toBe(true);
+  });
+});
+
+describe('assessment administration actions', () => {
+  it('re-authorizes and applies Zod validation before every question draft write', async () => {
+    const deps = dependencies();
+    const invalid = questionForm();
+    invalid.set('questions', '{bad json');
+
+    await expect(saveQuestionDraft(null, invalid, deps.question)).resolves.toMatchObject({
+      status: 'invalid',
+    });
+    expect(deps.authorize).toHaveBeenCalledOnce();
+    expect(deps.rpc).not.toHaveBeenCalled();
+  });
+
+  it('saves all questions and follow-ups as one validated draft payload', async () => {
+    const deps = dependencies();
+
+    await expect(saveQuestionDraft(null, questionForm(), deps.question)).resolves.toMatchObject({
+      status: 'success',
+    });
+    expect(deps.rpc).toHaveBeenCalledWith('save_assessment_question_draft', {
+      p_question_version: 'questions-v2',
+      p_questions: expect.any(Array),
+      p_follow_ups: expect.any(Array),
+    });
+  });
+
+  it('requires scoring acknowledgement and a new scoring version before saving changed thresholds', async () => {
+    const deps = dependencies();
+    const form = settingsForm({ lowerThreshold: '2.7' });
+
+    await expect(saveSettingsDraft(null, form, deps.settings)).resolves.toMatchObject({
+      status: 'invalid',
+      message: expect.stringMatching(/评分规则变化可能影响/),
+    });
+    expect(deps.authorize).toHaveBeenCalledOnce();
+    expect(deps.rpc).not.toHaveBeenCalled();
+  });
+
+  it('publishes question, follow-up, settings, scoring and compatible profile versions atomically', async () => {
+    const deps = dependencies();
+    const form = settingsForm({
+      acknowledgeCompletePublication: 'true',
+    });
+
+    await expect(publishAssessmentVersion(null, form, deps.settings)).resolves.toMatchObject({
+      status: 'success',
+    });
+    expect(deps.authorize).toHaveBeenCalledOnce();
+    expect(deps.rpc).toHaveBeenCalledTimes(1);
+    expect(deps.rpc).toHaveBeenCalledWith('publish_assessment_version', {
+      p_test_version: 'test-v2',
+      p_question_version: 'questions-v2',
+      p_scoring_version: 'scoring-v1',
+      p_acknowledge_scoring_change: false,
+    });
+    expect(deps.revalidate).toHaveBeenCalledWith('/test');
+    expect(deps.revalidate).toHaveBeenCalledWith('/result/[resultCode]', 'page');
+  });
+
+  it('does not call publication when the complete-version acknowledgement is absent', async () => {
+    const deps = dependencies();
+
+    await expect(publishAssessmentVersion(null, settingsForm(), deps.settings)).resolves.toMatchObject({
+      status: 'invalid',
+    });
+    expect(deps.authorize).toHaveBeenCalledOnce();
+    expect(deps.rpc).not.toHaveBeenCalled();
+  });
+});

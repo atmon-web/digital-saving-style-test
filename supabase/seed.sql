@@ -363,11 +363,21 @@ insert into public.follow_up_questions (
 );
 
 insert into public.test_settings (
-  stable_key, a_threshold, b_threshold,
+  stable_key,
+  home_title_zh_cn, home_title_en_gb,
+  home_description_zh_cn, home_description_en_gb,
+  disclaimer_zh_cn, disclaimer_en_gb,
+  result_card_site_name_zh_cn, result_card_site_name_en_gb,
+  a_threshold, b_threshold,
   dynamic_follow_up_enabled, allow_anonymous_results, default_language,
   test_version, question_version, scoring_version, status, published_at
 ) values (
-  'default', 2.79, 3.21,
+  'default',
+  '你如何与保存下来的数字内容相处？', 'How do you relate to the digital things you save?',
+  '用 24 个轻松的问题，看看你收集、整理、留存和重新使用数字内容时更自然的倾向。', 'Twenty-four gentle questions explore how you naturally collect, organise, retain and revisit digital content.',
+  '这不是医学或心理诊断。', 'This is not a medical or psychological diagnosis.',
+  '数字保存模式测试', 'Digital Saving Style Test',
+  2.79, 3.21,
   true, false, 'zh-CN',
   'v1', 'v1', 'v1', 'published', now()
 );

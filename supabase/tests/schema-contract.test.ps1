@@ -8,6 +8,9 @@ $migration = Get-Content -LiteralPath (
 $profileWorkflow = Get-Content -LiteralPath (
   Join-Path $repositoryRoot 'supabase\migrations\202608030002_profile_draft_workflow.sql'
 ) -Raw -Encoding UTF8
+$assessmentWorkflow = Get-Content -LiteralPath (
+  Join-Path $repositoryRoot 'supabase\migrations\202608030003_assessment_admin_workflow.sql'
+) -Raw -Encoding UTF8
 $policyTests = Get-Content -LiteralPath (
   Join-Path $repositoryRoot 'supabase\tests\rls.test.sql'
 ) -Raw -Encoding UTF8
@@ -158,6 +161,33 @@ $checks = [ordered]@{
     $profileWorkflow -match '(?is)create policy profile_images_published_original_read.*?published_saving_profiles' -and
     $profileWorkflow -match "(?is)profile_images_published_original_read.*?original_image_path"
   )
+  'assessment mutations are RPC-only, authorized and audited' = (
+    $assessmentWorkflow.Contains('revoke insert, update, delete on public.questions from authenticated;') -and
+    $assessmentWorkflow.Contains('revoke insert, update, delete on public.follow_up_questions from authenticated;') -and
+    $assessmentWorkflow.Contains('revoke insert, update, delete on public.test_settings from authenticated;') -and
+    $assessmentWorkflow.Contains('if not public.is_admin() then') -and
+    $assessmentWorkflow.Contains("auth.uid(), auth.jwt() ->> 'email', 'assessment_version_published'")
+  )
+  'question publication enforces the exact fixed scoring instrument' = (
+    $assessmentWorkflow.Contains('jsonb_array_length(p_questions) <> 24') -and
+    $assessmentWorkflow.Contains("('q1', 1, 'collection', 'reverse')") -and
+    $assessmentWorkflow.Contains("('q24', 24, 'retention', 'reverse')") -and
+    $assessmentWorkflow -match '(?is)count\(distinct dimension\).*?jsonb_to_recordset\(p_questions\).*?<> 4' -and
+    $assessmentWorkflow -match '(?is)count\(\*\) filter \(where active\).*?jsonb_to_recordset\(p_follow_ups\).*?<> 4'
+  )
+  'disabled dynamic follow-ups cannot leave an attainable six-answer mean ambiguous' = (
+    $assessmentWorkflow.Contains('generate_series(6, 30)') -and
+    $assessmentWorkflow.Contains('attainable.total / 6.0 > p_a_threshold') -and
+    $assessmentWorkflow.Contains('attainable.total / 6.0 < p_b_threshold')
+  )
+  'assessment publication is one locked transaction with compatible profiles' = (
+    $assessmentWorkflow.Contains('pg_advisory_xact_lock(91328003)') -and
+    $assessmentWorkflow.Contains('lock table public.questions, public.follow_up_questions, public.test_settings, public.saving_profiles in share row exclusive mode;') -and
+    $assessmentWorkflow.Contains("update public.questions set status = 'archived'") -and
+    $assessmentWorkflow.Contains("update public.follow_up_questions set status = 'archived'") -and
+    $assessmentWorkflow.Contains("update public.test_settings set status = 'archived'") -and
+    $assessmentWorkflow.Contains('profile_count <> 16')
+  )
   'pgTAP policy contract has exactly twenty-four assertions' = (
     $policyTests.Contains('select plan(24);') -and
     [regex]::Matches(
@@ -186,7 +216,7 @@ $checks = [ordered]@{
     [regex]::Matches($seed, "(?m)^  '[AB]{4}', 'v1', 'published',").Count -eq 16 -and
     [regex]::Matches($seed, "(?m)^  'q\d+', \d+,").Count -eq 24 -and
     [regex]::Matches($seed, "(?m)^  'follow-up-").Count -eq 4 -and
-    [regex]::Matches($seed, "(?m)^  'default', 2\.79, 3\.21,").Count -eq 1
+    [regex]::Matches($seed, "(?s)'default',.*?2\.79, 3\.21,.*?'v1', 'v1', 'v1', 'published'").Count -eq 1
   )
 }
 
