@@ -165,7 +165,6 @@ function requireCompleteContent(content: SeedContent): SeedContent {
     || parsed.questions.some((question) => {
       const rule = QUESTION_RULES[question.id];
       return !rule
-        || question.order !== Number(question.id.slice(1))
         || question.dimension !== rule[0]
         || question.scoringDirection !== rule[1];
     })

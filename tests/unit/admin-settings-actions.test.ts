@@ -7,7 +7,10 @@ import {
   saveQuestionDraft,
   type QuestionActionDependencies,
 } from '@/src/features/admin/questions/actions';
-import { validateQuestionDraft } from '@/src/features/admin/questions/validation';
+import {
+  validateQuestionDraft,
+  validateQuestionPublication,
+} from '@/src/features/admin/questions/validation';
 import {
   publishAssessmentVersion,
   saveSettingsDraft,
@@ -156,11 +159,20 @@ describe('assessment administration validation', () => {
     expect(validateThresholds({ lowerThreshold: 0.9, upperThreshold: 3.21 }).success).toBe(false);
   });
 
-  it('requires exactly q1..q24 with unique fixed order, fixed dimensions and scoring directions', () => {
+  it('accepts a unique display-order permutation while preserving q1..q24 scoring identities', () => {
     const valid = validateQuestionDraft({
       questionVersion: 'questions-v2',
-      questions: questions.map((question) => ({ ...question, version: 'questions-v2' })),
-      followUps: followUps.map((followUp) => ({ ...followUp, version: 'questions-v2' })),
+      questions: questions.map((question) => ({
+        ...question,
+        order: question.order === 1 ? 2 : question.order === 2 ? 1 : question.order,
+        active: question.id !== 'q1',
+        version: 'questions-v2',
+      })),
+      followUps: followUps.map((followUp) => ({
+        ...followUp,
+        active: followUp.dimension !== 'collection',
+        version: 'questions-v2',
+      })),
     });
     expect(valid.success).toBe(true);
 
@@ -175,16 +187,15 @@ describe('assessment administration validation', () => {
     expect(validateQuestionDraft({
       questionVersion: 'questions-v2', questions: wrongRule, followUps,
     }).success).toBe(false);
+
+    const duplicateOrder = questions.map((question) => ({ ...question, version: 'questions-v2' }));
+    duplicateOrder[1] = { ...duplicateOrder[1], order: 1 };
+    expect(validateQuestionDraft({
+      questionVersion: 'questions-v2', questions: duplicateOrder, followUps,
+    }).success).toBe(false);
   });
 
-  it('requires six active questions per dimension and exactly one active follow-up per dimension', () => {
-    expect(validateQuestionDraft({
-      questionVersion: 'questions-v2',
-      questions: questions.map((question, index) => ({
-        ...question, version: 'questions-v2', active: index !== 0,
-      })),
-      followUps: followUps.map((followUp) => ({ ...followUp, version: 'questions-v2' })),
-    }).success).toBe(false);
+  it('still requires one stable follow-up row per dimension in a draft', () => {
     expect(validateQuestionDraft({
       questionVersion: 'questions-v2',
       questions: questions.map((question) => ({ ...question, version: 'questions-v2' })),
@@ -197,6 +208,37 @@ describe('assessment administration validation', () => {
         ...followUps.map((followUp) => ({ ...followUp, version: 'questions-v2' })),
         { ...followUps[0], active: false, version: 'questions-v2' },
       ],
+    }).success).toBe(false);
+  });
+
+  it('allows reordered publication but requires result-safe active question and follow-up sets', () => {
+    const reordered = questions.map((question) => ({
+      ...question,
+      order: question.order === 1 ? 2 : question.order === 2 ? 1 : question.order,
+      version: 'questions-v2',
+    }));
+    const versionedFollowUps = followUps.map((followUp) => ({
+      ...followUp,
+      version: 'questions-v2',
+    }));
+    expect(validateQuestionPublication({
+      questionVersion: 'questions-v2',
+      questions: reordered,
+      followUps: versionedFollowUps,
+    }).success).toBe(true);
+    expect(validateQuestionPublication({
+      questionVersion: 'questions-v2',
+      questions: reordered.map((question) => question.id === 'q1'
+        ? { ...question, active: false }
+        : question),
+      followUps: versionedFollowUps,
+    }).success).toBe(false);
+    expect(validateQuestionPublication({
+      questionVersion: 'questions-v2',
+      questions: reordered,
+      followUps: versionedFollowUps.map((followUp) => followUp.dimension === 'collection'
+        ? { ...followUp, active: false }
+        : followUp),
     }).success).toBe(false);
   });
 
@@ -300,6 +342,37 @@ describe('assessment administration actions', () => {
     });
   });
 
+  it('preserves reordered display positions and inactive rows in the draft RPC payload', async () => {
+    const deps = dependencies();
+    const form = questionForm();
+    const reordered = questions.map((question) => ({
+      ...question,
+      order: question.order === 1 ? 2 : question.order === 2 ? 1 : question.order,
+      active: question.id !== 'q1',
+      version: 'questions-v2',
+    }));
+    const inactiveFollowUps = followUps.map((followUp) => ({
+      ...followUp,
+      active: followUp.dimension !== 'collection',
+      version: 'questions-v2',
+    }));
+    form.set('questions', JSON.stringify(reordered));
+    form.set('followUps', JSON.stringify(inactiveFollowUps));
+
+    await expect(saveQuestionDraft(null, form, deps.question)).resolves.toMatchObject({
+      status: 'success',
+    });
+    expect(deps.rpc).toHaveBeenCalledWith('save_assessment_question_draft', expect.objectContaining({
+      p_questions: expect.arrayContaining([
+        expect.objectContaining({ stable_key: 'q1', display_order: 2, active: false }),
+        expect.objectContaining({ stable_key: 'q2', display_order: 1, active: true }),
+      ]),
+      p_follow_ups: expect.arrayContaining([
+        expect.objectContaining({ stable_key: 'follow-up-collection', active: false }),
+      ]),
+    }));
+  });
+
   it('requires scoring acknowledgement and a new scoring version before saving changed thresholds', async () => {
     const deps = dependencies();
     const form = settingsForm({ lowerThreshold: '2.7' });
@@ -331,6 +404,27 @@ describe('assessment administration actions', () => {
     });
     expect(deps.revalidate).toHaveBeenCalledWith('/test');
     expect(deps.revalidate).toHaveBeenCalledWith('/result/[resultCode]', 'page');
+  });
+
+  it('allows a result-safe reordered question version through publication preflight', async () => {
+    const deps = dependencies();
+    deps.tables.questions[0].display_order = 2;
+    deps.tables.questions[1].display_order = 1;
+
+    await expect(publishAssessmentVersion(null, settingsForm({
+      acknowledgeCompletePublication: 'true',
+    }), deps.settings)).resolves.toMatchObject({ status: 'success' });
+    expect(deps.rpc).toHaveBeenCalledWith('publish_assessment_version', expect.any(Object));
+  });
+
+  it('blocks a saved but result-unsafe inactive draft at publication preflight', async () => {
+    const deps = dependencies();
+    deps.tables.questions[0].active = false;
+
+    await expect(publishAssessmentVersion(null, settingsForm({
+      acknowledgeCompletePublication: 'true',
+    }), deps.settings)).resolves.toMatchObject({ status: 'invalid' });
+    expect(deps.rpc).not.toHaveBeenCalled();
   });
 
   it('does not call publication when the complete-version acknowledgement is absent', async () => {

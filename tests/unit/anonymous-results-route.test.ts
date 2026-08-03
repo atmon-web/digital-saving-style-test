@@ -275,6 +275,11 @@ describe('anonymous results route', () => {
     const unavailable = await POST(request(validPayload));
 
     expect(disabled.status).toBe(403);
+    expect(await disabled.json()).toEqual({
+      ok: false,
+      retryable: false,
+      status: 'disabled',
+    });
     expect(unavailable.status).toBe(503);
     expect(await unavailable.json()).toEqual({
       ok: false,
@@ -412,6 +417,18 @@ describe('anonymous results route', () => {
 });
 
 describe('anonymous result browser submission', () => {
+  it('preserves a server-disabled response as a terminal client state', async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json(
+      { ok: false, retryable: false, status: 'disabled' },
+      { status: 403 },
+    ));
+
+    const result = await submitAnonymousResult(validPayload, fetcher);
+
+    expect(result).toEqual({ ok: false, retryable: false, status: 'disabled' });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it('makes one same-origin request and never retries a network failure', async () => {
     const fetcher = vi.fn().mockRejectedValue(new Error('offline'));
 

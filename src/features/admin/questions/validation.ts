@@ -8,13 +8,21 @@ const DIMENSIONS = [
 ] as const satisfies readonly Dimension[];
 const questionVersionSchema = z.string().trim().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/);
 
-const questionDraftSchema = z.object({
+const questionDraftBaseSchema = z.object({
   questionVersion: questionVersionSchema,
   questions: z.array(questionSchema),
   followUps: z.array(followUpQuestionSchema),
-}).superRefine((draft, context) => {
+});
+
+type QuestionDraftInput = z.infer<typeof questionDraftBaseSchema>;
+
+function validateDraftRules(
+  draft: QuestionDraftInput,
+  context: z.RefinementCtx,
+): void {
   const expectedIds = Array.from({ length: 24 }, (_, index) => `q${index + 1}`);
   const ids = draft.questions.map((question) => question.id);
+  const orders = draft.questions.map((question) => question.order);
   if (
     draft.questions.length !== 24
     || new Set(ids).size !== 24
@@ -25,6 +33,13 @@ const questionDraftSchema = z.object({
       message: 'Questions must contain exactly the unique keys q1 through q24.',
     });
   }
+  if (
+    new Set(orders).size !== 24
+    || orders.some((order) => order < 1 || order > 24)
+  ) context.addIssue({
+    code: 'custom', path: ['questions'],
+    message: 'Question display order must be a unique permutation from 1 through 24.',
+  });
   for (const question of draft.questions) {
     if (question.text.zhCN.length > 1000 || question.text.enGB.length > 1000) {
       context.addIssue({
@@ -36,13 +51,12 @@ const questionDraftSchema = z.object({
     const fixedRule = QUESTION_RULES[question.id];
     if (
       !fixedRule
-      || question.order !== Number(question.id.slice(1))
       || question.dimension !== fixedRule[0]
       || question.scoringDirection !== fixedRule[1]
     ) {
       context.addIssue({
         code: 'custom', path: ['questions'],
-        message: 'q1 through q24 must remain in fixed order with their fixed dimensions and scoring directions.',
+        message: 'q1 through q24 must retain their fixed dimensions and scoring directions.',
       });
       break;
     }
@@ -54,25 +68,14 @@ const questionDraftSchema = z.object({
       break;
     }
   }
-  for (const dimension of DIMENSIONS) {
-    const count = draft.questions.filter(
-      (question) => question.active && question.dimension === dimension,
-    ).length;
-    if (count !== 6) context.addIssue({
-      code: 'custom', path: ['questions'],
-      message: `${dimension} must have exactly six active questions.`,
-    });
-  }
-  const activeFollowUps = draft.followUps.filter((followUp) => followUp.active);
-  const activeDimensions = activeFollowUps.map((followUp) => followUp.dimension);
+  const followUpDimensions = draft.followUps.map((followUp) => followUp.dimension);
   if (
     draft.followUps.length !== DIMENSIONS.length
-    || activeFollowUps.length !== DIMENSIONS.length
-    || new Set(activeDimensions).size !== DIMENSIONS.length
-    || DIMENSIONS.some((dimension) => !activeDimensions.includes(dimension))
+    || new Set(followUpDimensions).size !== DIMENSIONS.length
+    || DIMENSIONS.some((dimension) => !followUpDimensions.includes(dimension))
   ) context.addIssue({
     code: 'custom', path: ['followUps'],
-    message: 'Provide exactly one active follow-up for each dimension.',
+    message: 'Provide exactly one stable follow-up row for each dimension.',
   });
   if (draft.followUps.some((followUp) => followUp.version !== draft.questionVersion)) {
     context.addIssue({
@@ -90,9 +93,42 @@ const questionDraftSchema = z.object({
       message: 'Follow-up text cannot exceed 1000 characters.',
     });
   }
+}
+
+function validatePublicationRules(
+  draft: QuestionDraftInput,
+  context: z.RefinementCtx,
+): void {
+  for (const dimension of DIMENSIONS) {
+    const count = draft.questions.filter(
+      (question) => question.active && question.dimension === dimension,
+    ).length;
+    if (count !== 6) context.addIssue({
+      code: 'custom', path: ['questions'],
+      message: `${dimension} must have exactly six active questions to publish.`,
+    });
+  }
+  const activeFollowUps = draft.followUps.filter((followUp) => followUp.active);
+  if (
+    activeFollowUps.length !== DIMENSIONS.length
+    || new Set(activeFollowUps.map((followUp) => followUp.dimension)).size !== DIMENSIONS.length
+  ) context.addIssue({
+    code: 'custom', path: ['followUps'],
+    message: 'Publication requires one active follow-up for each dimension.',
+  });
+}
+
+const questionDraftSchema = questionDraftBaseSchema.superRefine(validateDraftRules);
+const questionPublicationSchema = questionDraftBaseSchema.superRefine((draft, context) => {
+  validateDraftRules(draft, context);
+  validatePublicationRules(draft, context);
 });
 
 export type QuestionDraft = z.infer<typeof questionDraftSchema>;
 export function validateQuestionDraft(value: unknown) {
   return questionDraftSchema.safeParse(value);
+}
+
+export function validateQuestionPublication(value: unknown) {
+  return questionPublicationSchema.safeParse(value);
 }

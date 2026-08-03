@@ -130,16 +130,22 @@ export function AnonymousConsent({
       {terminalFailure && (
         <div className="space-y-3" role="status">
           <p className="font-semibold text-[var(--ink-muted)]">
-            {english
-              ? 'This saved result no longer matches the current test. Your result page is still available.'
-              : '这份已保存结果与当前测试不再匹配。你仍可正常查看结果页面。'}
+            {result.status === 'disabled'
+              ? (english
+                ? 'Anonymous result collection is currently closed. Your result page is still available.'
+                : '匿名结果收集目前已关闭。你仍可正常查看结果页面。')
+              : (english
+                ? 'This saved result no longer matches the current test. Your result page is still available.'
+                : '这份已保存结果与当前测试不再匹配。你仍可正常查看结果页面。')}
           </p>
-          <Link
-            className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"
-            href="/test"
-          >
-            {english ? 'Retake with current questions' : '使用当前题目重新测试'}
-          </Link>
+          {result.status !== 'disabled' && (
+            <Link
+              className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"
+              href="/test"
+            >
+              {english ? 'Retake with current questions' : '使用当前题目重新测试'}
+            </Link>
+          )}
         </div>
       )}
     </section>

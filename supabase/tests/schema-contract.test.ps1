@@ -11,6 +11,12 @@ $profileWorkflow = Get-Content -LiteralPath (
 $assessmentWorkflow = Get-Content -LiteralPath (
   Join-Path $repositoryRoot 'supabase\migrations\202608030003_assessment_admin_workflow.sql'
 ) -Raw -Encoding UTF8
+$questionDraftWorkflowPath = Join-Path $repositoryRoot 'supabase\migrations\202608030004_question_draft_reorder_workflow.sql'
+$questionDraftWorkflow = if (Test-Path -LiteralPath $questionDraftWorkflowPath) {
+  Get-Content -LiteralPath $questionDraftWorkflowPath -Raw -Encoding UTF8
+} else {
+  ''
+}
 $policyTests = Get-Content -LiteralPath (
   Join-Path $repositoryRoot 'supabase\tests\rls.test.sql'
 ) -Raw -Encoding UTF8
@@ -175,6 +181,14 @@ $checks = [ordered]@{
     $assessmentWorkflow -match '(?is)count\(distinct dimension\).*?jsonb_to_recordset\(p_questions\).*?<> 4' -and
     $assessmentWorkflow -match '(?is)count\(\*\) filter \(where active\).*?jsonb_to_recordset\(p_follow_ups\).*?<> 4'
   )
+  'forward question workflow separates draft flexibility from publication integrity' = (
+    $questionDraftWorkflow.Contains('create or replace function public.save_assessment_question_draft') -and
+    $questionDraftWorkflow.Contains('count(distinct display_order)') -and
+    $questionDraftWorkflow.Contains('display_order not between 1 and 24') -and
+    $questionDraftWorkflow.Contains('create or replace function public.publish_assessment_version') -and
+    $questionDraftWorkflow.Contains('Each dimension requires six active questions for publication.') -and
+    $questionDraftWorkflow.Contains('Exactly four complete active follow-ups are required for publication.')
+  )
   'disabled dynamic follow-ups cannot leave an attainable six-answer mean ambiguous' = (
     $assessmentWorkflow.Contains('generate_series(6, 30)') -and
     $assessmentWorkflow.Contains('attainable.total / 6.0 > p_a_threshold') -and
@@ -188,12 +202,12 @@ $checks = [ordered]@{
     $assessmentWorkflow.Contains("update public.test_settings set status = 'archived'") -and
     $assessmentWorkflow.Contains('profile_count <> 16')
   )
-  'pgTAP policy contract has exactly thirty-four assertions' = (
-    $policyTests.Contains('select plan(34);') -and
+  'pgTAP policy contract has exactly thirty-six assertions' = (
+    $policyTests.Contains('select plan(36);') -and
     [regex]::Matches(
       $policyTests,
       '(?im)^select (lives_ok|throws_ok|results_eq|is_empty)\('
-    ).Count -eq 34 -and
+    ).Count -eq 36 -and
     $policyTests.Contains('server RPC accepts a consented result for published versions') -and
     $policyTests.Contains('service role cannot read raw results directly') -and
     $policyTests.Contains('server RPC rejects missing consent') -and
@@ -206,6 +220,9 @@ $checks = [ordered]@{
     $policyTests.Contains('anon cannot read an unreferenced optimized object') -and
     $policyTests.Contains('profile publication rejects a version incompatible with published settings') -and
     $policyTests.Contains('profile publication audit attributes the authenticated administrator') -and
+    $policyTests.Contains('assessment question RPC accepts a reordered inactive draft') -and
+    $policyTests.Contains('assessment question RPC saves a reordered result-safe draft for publication') -and
+    $policyTests.Contains('published questions preserve the administrator display-order permutation') -and
     $policyTests.Contains('anon reads an exactly referenced published original profile object') -and
     $policyTests.Contains('anon cannot read an unreferenced original profile object') -and
     $policyTests -match "(?is)select is_empty\(\s*\$\$.*?optimized/unreferenced\.webp.*?\$\$,\s*'anon cannot read an unreferenced optimized object'" -and

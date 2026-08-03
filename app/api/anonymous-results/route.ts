@@ -166,11 +166,10 @@ export async function POST(request: Request): Promise<Response> {
       mapSettings(settingsRows.data[0]),
     );
     if (!validation.ok) {
-      const status = validation.reason === 'disabled'
-        ? 403
-        : validation.reason === 'version'
-          ? 409
-          : 422;
+      if (validation.reason === 'disabled') {
+        return json({ ok: false, retryable: false, status: 'disabled' }, 403);
+      }
+      const status = validation.reason === 'version' ? 409 : 422;
       return json({ ok: false, retryable: false, status: 'invalid' }, status);
     }
 

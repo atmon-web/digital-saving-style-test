@@ -151,6 +151,23 @@ describe('public content repository', () => {
     expect(new Set(result.profiles.map((profile) => profile.version))).toEqual(new Set(['release-2026-08']));
   });
 
+  it('accepts a published question display-order permutation without changing stable scoring identities', async () => {
+    const rows = publishedRows();
+    const first = rows[VIEW_NAMES.questions][0] as Record<string, unknown>;
+    const second = rows[VIEW_NAMES.questions][1] as Record<string, unknown>;
+    first.display_order = 2;
+    second.display_order = 1;
+
+    const result = await createContentRepository(fakeClient(rows)).getBundle('en-GB');
+
+    expect(result.source).toBe('supabase');
+    expect(result.questions.slice(0, 2).map((question) => question.id)).toEqual(['q2', 'q1']);
+    expect(result.questions.find((question) => question.id === 'q1')).toMatchObject({
+      dimension: seedContent.questions[0].dimension,
+      scoringDirection: seedContent.questions[0].scoringDirection,
+    });
+  });
+
   it('falls back to the complete matching v1 seed when Supabase is absent', async () => {
     const result = await createContentRepository(null).getBundle('zh-CN');
 

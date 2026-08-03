@@ -135,4 +135,30 @@ describe('anonymous result consent', () => {
     expect(screen.getByRole('link', { name: linkName })).toHaveAttribute('href', '/test');
     expect(submit).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ['en-GB', 'Anonymous result collection is currently closed.'],
+    ['zh-CN', '匿名结果收集目前已关闭。'],
+  ] as const)('shows a terminal collection-disabled message in %s without a retry', async (
+    locale,
+    message,
+  ) => {
+    const user = userEvent.setup();
+    const submit = vi.fn().mockResolvedValue({
+      ok: false,
+      retryable: false,
+      status: 'disabled',
+    });
+    render(
+      <AnonymousConsent enabled locale={locale} draft={{ ...draft, language: locale }} submit={submit} />,
+    );
+
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button'));
+
+    expect(await screen.findByRole('status')).toHaveTextContent(message);
+    expect(screen.queryByRole('button', { name: /share|sharing|retry|重试|分享/i }))
+      .not.toBeInTheDocument();
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
 });

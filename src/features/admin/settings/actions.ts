@@ -9,7 +9,7 @@ import {
   type AdminIdentity,
 } from '@/src/features/admin/auth/require-admin';
 import { createServerSupabaseClient } from '@/src/lib/supabase/server';
-import { validateQuestionDraft } from '@/src/features/admin/questions/validation';
+import { validateQuestionPublication } from '@/src/features/admin/questions/validation';
 import { validateSettingsDraft, type SettingsDraft } from './validation';
 export type SettingsActionState = {
   status: 'idle' | 'success' | 'invalid' | 'error' | 'unavailable';
@@ -82,7 +82,7 @@ async function capturePublicationTargets(
     && row.question_version === settings.questionVersion);
   const selectedFollowUps = followUpRows.filter((row) => row.status === questionStatus
     && row.question_version === settings.questionVersion);
-  const canonical = validateQuestionDraft({
+  const canonical = validateQuestionPublication({
     questionVersion: settings.questionVersion,
     questions: selectedQuestions.map((row) => ({
       id: row.stable_key,

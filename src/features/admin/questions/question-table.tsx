@@ -3,12 +3,11 @@
 import { useMemo, useState } from 'react';
 
 import { resolveText } from '@/src/lib/i18n';
-import type { Dimension, FollowUpQuestion, Locale, Question } from '@/src/domain/types';
+import type { FollowUpQuestion, Locale, Question } from '@/src/domain/types';
 
 import { saveQuestionDraft, type QuestionActionState } from './actions';
 import { FollowUpEditor } from './follow-up-editor';
-
-const DIMENSIONS: Dimension[] = ['collection', 'organization', 'retention', 'revisiting'];
+import { validateQuestionDraft, validateQuestionPublication } from './validation';
 
 export type QuestionAction = (
   previous: QuestionActionState | null,
@@ -32,22 +31,8 @@ export function AssessmentQuestionPreview({ locale, question }: { locale: Locale
   );
 }
 
-function validationMessage(questions: Question[], followUps: FollowUpQuestion[]): string | null {
-  for (const dimension of DIMENSIONS) {
-    const activeCount = questions.filter((question) => (
-      question.active && question.dimension === dimension
-    )).length;
-    if (activeCount !== 6) return `${dimension} must have exactly six active questions.`;
-  }
-  const activeFollowUps = followUps.filter((followUp) => followUp.active);
-  if (
-    activeFollowUps.length !== 4
-    || new Set(activeFollowUps.map((followUp) => followUp.dimension)).size !== 4
-  ) return 'Provide exactly one active follow-up for each dimension.';
-  if (questions.some((question, index) => question.id !== `q${index + 1}` || question.order !== index + 1)) {
-    return 'q1 through q24 must remain in fixed order.';
-  }
-  return null;
+function validationMessage(result: ReturnType<typeof validateQuestionDraft>): string | null {
+  return result.success ? null : result.error.issues[0]?.message ?? 'Review the question draft.';
 }
 
 export function QuestionTable({
@@ -74,7 +59,16 @@ export function QuestionTable({
   const [previewId, setPreviewId] = useState(questions[0]?.id);
   const [pending, setPending] = useState(false);
   const [state, setState] = useState<QuestionActionState | null>(null);
-  const problem = useMemo(() => validationMessage(questions, followUps), [followUps, questions]);
+  const candidate = useMemo(() => ({
+    questionVersion: version,
+    questions: questions.map((question) => ({ ...question, version })),
+    followUps: followUps.map((followUp) => ({ ...followUp, version })),
+  }), [followUps, questions, version]);
+  const problem = validationMessage(validateQuestionDraft(candidate));
+  const publication = validateQuestionPublication(candidate);
+  const publicationMessage = publication.success
+    ? 'Ready to publish: all result-safe question and follow-up requirements are met.'
+    : `Not ready to publish: ${publication.error.issues[0]?.message ?? 'Review this draft.'}`;
   const preview = questions.find((question) => question.id === previewId) ?? questions[0];
 
   function updateQuestion(index: number, update: Partial<Question>) {
@@ -121,6 +115,13 @@ export function QuestionTable({
       </header>
 
       {problem ? <p className="rounded-[var(--radius-sm)] bg-[var(--soft-yellow)] p-4 font-semibold" role="alert">{problem}</p> : null}
+      <p
+        aria-label="Publication readiness"
+        className="rounded-[var(--radius-sm)] border-2 border-[var(--ink)] bg-white/50 p-4 font-semibold"
+        role="status"
+      >
+        {publicationMessage}
+      </p>
       {state ? <p role={state.status === 'success' ? 'status' : 'alert'}>{state.message}</p> : null}
 
       <section className="space-y-4" aria-labelledby="questions-title">

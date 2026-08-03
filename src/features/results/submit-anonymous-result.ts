@@ -54,7 +54,7 @@ const submissionResponseSchema = z.discriminatedUnion('ok', [
   z.object({
     ok: z.literal(false),
     retryable: z.boolean(),
-    status: z.enum(['invalid', 'unavailable']),
+    status: z.enum(['disabled', 'invalid', 'unavailable']),
   }).strict(),
 ]);
 

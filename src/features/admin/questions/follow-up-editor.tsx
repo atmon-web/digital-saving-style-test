@@ -19,6 +19,12 @@ export function FollowUpEditor({
     } : followUp));
   }
 
+  function setActive(index: number, active: boolean) {
+    onChange(followUps.map((followUp, candidate) => candidate === index
+      ? { ...followUp, active }
+      : followUp));
+  }
+
   return (
     <section className="space-y-4" aria-labelledby="follow-up-title">
       <h2 className="text-2xl font-bold" id="follow-up-title">Follow-up scenarios</h2>
@@ -29,6 +35,15 @@ export function FollowUpEditor({
           key={followUp.dimension}
         >
           <legend className="px-2 font-bold">{followUp.dimension}</legend>
+          <label className="flex items-center gap-2 font-semibold">
+            <input
+              aria-label={`Enable ${followUp.dimension} follow-up`}
+              checked={followUp.active}
+              onChange={(event) => setActive(index, event.target.checked)}
+              type="checkbox"
+            />
+            Enabled
+          </label>
           {([
             ['prompt', 'prompt'], ['optionA', 'option A'], ['optionB', 'option B'],
           ] as const).flatMap(([field, label]) => ([

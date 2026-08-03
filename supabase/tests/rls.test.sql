@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(34);
+select plan(36);
 
 insert into auth.users (id, aud, role)
 values
@@ -226,20 +226,22 @@ select lives_ok(
     select public.save_assessment_question_draft(
       'v2',
       (select jsonb_agg(jsonb_build_object(
-        'stable_key', stable_key, 'display_order', display_order,
+        'stable_key', stable_key,
+        'display_order', case when stable_key = 'q1' then 2 when stable_key = 'q2' then 1 else display_order end,
         'text_zh_cn', text_zh_cn, 'text_en_gb', text_en_gb,
-        'dimension', dimension, 'scoring_direction', scoring_direction, 'active', active
+        'dimension', dimension, 'scoring_direction', scoring_direction,
+        'active', case when stable_key = 'q1' then false else active end
       ) order by display_order) from public.questions where status = 'published'),
       (select jsonb_agg(jsonb_build_object(
         'stable_key', stable_key, 'dimension', dimension,
         'prompt_zh_cn', prompt_zh_cn, 'prompt_en_gb', prompt_en_gb,
         'option_a_zh_cn', option_a_zh_cn, 'option_a_en_gb', option_a_en_gb,
         'option_b_zh_cn', option_b_zh_cn, 'option_b_en_gb', option_b_en_gb,
-        'active', active
+        'active', case when dimension = 'collection' then false else active end
       ) order by stable_key) from public.follow_up_questions where status = 'published')
     )
   $$,
-  'assessment question RPC accepts a complete canonical draft'
+  'assessment question RPC accepts a reordered inactive draft'
 );
 
 select throws_ok(
@@ -252,26 +254,27 @@ select throws_ok(
         'dimension', dimension,
         'scoring_direction', case when stable_key = 'q1' then 'forward' else scoring_direction::text end,
         'active', active
-      ) order by display_order) from public.questions where status = 'published'),
+      ) order by display_order) from public.questions where status = 'draft' and question_version = 'v2'),
       (select jsonb_agg(jsonb_build_object(
         'stable_key', stable_key, 'dimension', dimension,
         'prompt_zh_cn', prompt_zh_cn, 'prompt_en_gb', prompt_en_gb,
         'option_a_zh_cn', option_a_zh_cn, 'option_a_en_gb', option_a_en_gb,
         'option_b_zh_cn', option_b_zh_cn, 'option_b_en_gb', option_b_en_gb,
         'active', active
-      ) order by stable_key) from public.follow_up_questions where status = 'published')
+      ) order by stable_key) from public.follow_up_questions where status = 'draft' and question_version = 'v2')
     )
   $$,
   '23514',
-  'The fixed q1 through q24 scoring instrument is invalid.',
+  'The fixed q1 through q24 scoring identities are invalid.',
   'assessment question RPC rejects a non-canonical scoring map'
 );
 
 select results_eq(
-  $$ select scoring_direction::text from public.questions
+  $$ select scoring_direction::text || ':' || display_order::text || ':' || active::text
+     from public.questions
      where status = 'draft' and question_version = 'v2' and stable_key = 'q1' $$,
-  array['reverse']::text[],
-  'a rejected question replacement leaves the prior complete draft intact'
+  array['reverse:2:false']::text[],
+  'a rejected question replacement leaves the reordered inactive draft intact'
 );
 
 select lives_ok(
@@ -314,6 +317,28 @@ set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000002';
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-000000000002","role":"authenticated"}';
 set local role authenticated;
 
+select lives_ok(
+  $$
+    select public.save_assessment_question_draft(
+      'v2',
+      (select jsonb_agg(jsonb_build_object(
+        'stable_key', stable_key,
+        'display_order', case when stable_key = 'q1' then 2 when stable_key = 'q2' then 1 else display_order end,
+        'text_zh_cn', text_zh_cn, 'text_en_gb', text_en_gb,
+        'dimension', dimension, 'scoring_direction', scoring_direction, 'active', true
+      ) order by display_order) from public.questions where status = 'published'),
+      (select jsonb_agg(jsonb_build_object(
+        'stable_key', stable_key, 'dimension', dimension,
+        'prompt_zh_cn', prompt_zh_cn, 'prompt_en_gb', prompt_en_gb,
+        'option_a_zh_cn', option_a_zh_cn, 'option_a_en_gb', option_a_en_gb,
+        'option_b_zh_cn', option_b_zh_cn, 'option_b_en_gb', option_b_en_gb,
+        'active', true
+      ) order by stable_key) from public.follow_up_questions where status = 'published')
+    )
+  $$,
+  'assessment question RPC saves a reordered result-safe draft for publication'
+);
+
 select throws_ok(
   $$ select public.publish_assessment_version('v2', 'v2', 'v2', false) $$,
   '23514',
@@ -323,7 +348,7 @@ select throws_ok(
 
 select lives_ok(
   $$ select public.publish_assessment_version('v2', 'v2', 'v1', false) $$,
-  'assessment publication atomically accepts complete canonical targets'
+  'assessment publication atomically accepts complete reordered targets'
 );
 
 select results_eq(
@@ -336,6 +361,13 @@ select results_eq(
   $$,
   array['v2:v2:v1:24:4:16']::text[],
   'public views expose one coherent assessment release after publication'
+);
+
+select results_eq(
+  $$ select stable_key || ':' || display_order::text
+     from public.published_questions where stable_key in ('q1', 'q2') order by display_order $$,
+  array['q2:1', 'q1:2']::text[],
+  'published questions preserve the administrator display-order permutation'
 );
 
 select results_eq(

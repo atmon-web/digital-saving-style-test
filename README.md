@@ -84,10 +84,10 @@ supabase test db --local
 supabase status -o env
 ```
 
-`db reset --local` destroys only the local project database, replays the three
+`db reset --local` destroys only the local project database, replays the four
 migrations in timestamp order, and then runs `supabase/seed.sql`. The seed is
 generated from the typed source content and publishes v1 with anonymous
-collection off. `supabase/tests/rls.test.sql` has exactly **34 pgTAP assertions**
+collection off. `supabase/tests/rls.test.sql` has exactly **36 pgTAP assertions**
 covering public reads, non-admin denial, administrator RPCs, Storage policies,
 anonymous-result isolation, version validation, and atomic publication.
 
@@ -165,11 +165,15 @@ published original.
 
 ### Questions and follow-ups
 
-`/admin/questions` edits bilingual copy while preserving the fixed instrument:
-exactly `q1`–`q24`, six active questions per dimension, the approved dimension
-and scoring direction for every key, and exactly four active follow-ups. Save
-to a new question version when question content changes. These internal scoring
-fields are never shown on the public question page.
+`/admin/questions` edits bilingual copy, display order, and enabled state while
+preserving the fixed scoring identity: exactly `q1`–`q24`, the approved
+dimension and scoring direction for every key, one display-order position from
+1–24 per question, and one follow-up row per dimension. A draft may be saved
+while questions or follow-ups are disabled; the editor labels whether it is
+ready to publish. Publication independently requires six active questions per
+dimension and one active follow-up per dimension. Save to a new question
+version when question content changes. Internal scoring fields are never shown
+on the public question page.
 
 ### Settings and complete versions
 
@@ -285,7 +289,7 @@ checks. It intentionally skips the three Supabase mutation groups.
 Run the destructive live integration gate only against the checked-in local
 project. It rejects any other target, rejects ambient `PLAYWRIGHT_BASE_URL` or
 `PLAYWRIGHT_PORT`, resets the local database before and after, generates
-short-lived ignored admin/non-admin states, executes all 34 pgTAP assertions,
+short-lived ignored admin/non-admin states, executes all 36 pgTAP assertions,
 and then tests admin publication, non-admin denial, upload, and consented
 submission:
 
@@ -437,7 +441,7 @@ Remaining owner/release gates:
   project/domain, and result-card site name.
 - An explicit decision to keep anonymous research collection off or to approve
   its notice, purpose, retention, and operational controls.
-- Clean hosted migration/seed verification, the 34-assertion pgTAP suite, the
+- Clean hosted migration/seed verification, the 36-assertion pgTAP suite, the
   destructive local live E2E gate, a production build in the deployment
   environment, and the production smoke checklist.
 

@@ -31,6 +31,18 @@ describe('content fingerprint', () => {
     expect(createContentFingerprint(changedThresholds)).not.toBe(createContentFingerprint(seedContent));
   });
 
+  it('changes when the published display order changes', () => {
+    const reorderedDisplay = {
+      ...seedContent,
+      questions: seedContent.questions.map((question) => ({
+        ...question,
+        order: question.order === 1 ? 2 : question.order === 2 ? 1 : question.order,
+      })),
+    };
+
+    expect(createContentFingerprint(reorderedDisplay)).not.toBe(createContentFingerprint(seedContent));
+  });
+
   it('ignores operational and display-only settings that do not change assessment compatibility', () => {
     const operationalChange = {
       ...seedContent,

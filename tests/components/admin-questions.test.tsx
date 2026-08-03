@@ -50,13 +50,17 @@ describe('administrator question editor', () => {
     expect(within(row).getByLabelText('q1 English text')).toHaveValue('Updated English question');
   });
 
-  it('offers reorder controls but blocks saving when q1..q24 leave their fixed order', () => {
+  it('saves reordered questions while labelling publication readiness separately', async () => {
+    const saveAction: QuestionAction = vi.fn(async () => ({
+      status: 'success' as const,
+      message: 'Draft saved.',
+    }));
     render(
       <QuestionTable
         draftVersion="questions-v2"
         followUps={followUps}
         questions={questions}
-        saveAction={successfulAction}
+        saveAction={saveAction}
       />,
     );
 
@@ -64,24 +68,41 @@ describe('administrator question editor', () => {
 
     const rows = screen.getAllByRole('group', { name: /Question q\d+/ });
     expect(rows[0]).toHaveAccessibleName('Question q2');
-    expect(screen.getByRole('alert')).toHaveTextContent(/q1 through q24 must remain in fixed order/i);
-    expect(screen.getByRole('button', { name: 'Save question draft' })).toBeDisabled();
+    expect(screen.getByRole('status', { name: 'Publication readiness' }))
+      .toHaveTextContent(/ready to publish/i);
+    const save = screen.getByRole('button', { name: 'Save question draft' });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    expect(saveAction).toHaveBeenCalledOnce();
+    const submitted = JSON.parse((saveAction as ReturnType<typeof vi.fn>).mock.calls[0][1].get('questions') as string);
+    expect(submitted.slice(0, 2)).toMatchObject([
+      { id: 'q2', order: 1 },
+      { id: 'q1', order: 2 },
+    ]);
   });
 
-  it('blocks disabling a question because each dimension must retain exactly six active questions', () => {
+  it('saves inactive questions but marks the draft as not ready to publish', async () => {
+    const saveAction: QuestionAction = vi.fn(async () => ({
+      status: 'success' as const,
+      message: 'Draft saved.',
+    }));
     render(
       <QuestionTable
         draftVersion="questions-v2"
         followUps={followUps}
         questions={questions}
-        saveAction={successfulAction}
+        saveAction={saveAction}
       />,
     );
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Enable q1' }));
 
-    expect(screen.getByRole('alert')).toHaveTextContent(/collection must have exactly six active questions/i);
-    expect(screen.getByRole('button', { name: 'Save question draft' })).toBeDisabled();
+    expect(screen.getByRole('status', { name: 'Publication readiness' }))
+      .toHaveTextContent(/collection must have exactly six active questions/i);
+    const save = screen.getByRole('button', { name: 'Save question draft' });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    expect(saveAction).toHaveBeenCalledOnce();
   });
 
   it('keeps dimension and reverse-scoring metadata out of the public-style preview', () => {
@@ -131,8 +152,32 @@ describe('administrator follow-up editor', () => {
       />,
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent(/exactly one active follow-up for each dimension/i);
+    expect(screen.getByRole('alert')).toHaveTextContent(/exactly one stable follow-up row for each dimension/i);
     expect(screen.getByRole('button', { name: 'Save question draft' })).toBeDisabled();
+  });
+
+  it('saves an inactive follow-up but marks the draft as not ready to publish', async () => {
+    const saveAction: QuestionAction = vi.fn(async () => ({
+      status: 'success' as const,
+      message: 'Draft saved.',
+    }));
+    render(
+      <QuestionTable
+        draftVersion="questions-v2"
+        followUps={followUps}
+        questions={questions}
+        saveAction={saveAction}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Enable collection follow-up' }));
+
+    expect(screen.getByRole('status', { name: 'Publication readiness' }))
+      .toHaveTextContent(/one active follow-up for each dimension/i);
+    const save = screen.getByRole('button', { name: 'Save question draft' });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    expect(saveAction).toHaveBeenCalledOnce();
   });
 });
 

@@ -92,7 +92,7 @@ describe('live Supabase E2E fixture safety contract', () => {
       'allowlist only the admin user',
       'create and verify the complete v1 profile draft and published settings',
       'write admin and non-admin Playwright storage states',
-      'run the 34-assertion local pgTAP suite',
+      'run the 36-assertion local pgTAP suite',
     ]);
     expect(plan.teardown).toEqual([
       'supabase db reset --local',

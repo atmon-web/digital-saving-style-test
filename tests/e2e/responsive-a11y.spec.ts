@@ -94,3 +94,15 @@ test('honours reduced-motion preference during the calculation transition', asyn
   );
   expect(Number.parseFloat(duration)).toBeLessThanOrEqual(0.01);
 });
+
+test('returns a localized 404 with home and retest recovery for an invalid result code', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'English' }).click();
+
+  const response = await page.goto('/result/ZZZZ');
+
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole('heading', { name: 'We could not find that result' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Back to the start' })).toHaveAttribute('href', '/');
+  await expect(page.getByRole('link', { name: 'Retake the assessment' })).toHaveAttribute('href', '/test');
+});
