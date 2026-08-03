@@ -177,6 +177,18 @@ describe('live Supabase E2E fixture safety contract', () => {
     );
     expect(packageJson.scripts['test:supabase:rls']).toBe('supabase test db --local');
   });
+
+  it('disables public user signup while retaining administrator provisioning paths', () => {
+    const config = readFileSync(join(root, 'supabase/config.toml'), 'utf8');
+    const fixture = readFileSync(fixtureScript, 'utf8');
+    const readme = readFileSync(join(root, 'README.md'), 'utf8');
+    const hostedDeployment = readme.split('### 1. Prepare hosted Supabase')[1]
+      ?.split('### 2. Configure and deploy Vercel')[0];
+
+    expect(config).toMatch(/\[auth\][\s\S]*?enable_signup\s*=\s*false/);
+    expect(fixture).toContain('serviceClient.auth.admin.createUser');
+    expect(hostedDeployment).toMatch(/disable\s+new-user\s+signup/i);
+  });
 });
 
 describe('live Supabase browser target isolation', () => {

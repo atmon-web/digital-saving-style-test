@@ -19,6 +19,7 @@ and no result is presented as the correct or healthiest type.
 | `/follow-up` | Only the dimensions in the configured middle interval, in canonical order |
 | `/calculating` | Short, skippable result transition |
 | `/result/[resultCode]` | Personalised result when a compatible local snapshot exists; generic profile otherwise |
+| `/admin` | Identity-aware entry point: approved administrators reach the dashboard; everyone else returns to sign-in |
 | `/admin/login` | Passwordless administrator magic-link request; no public registration |
 | `/admin/dashboard` | Content completeness, draft, image, translation, and version status |
 | `/admin/profiles` | The 16 profile sets and their draft/published states |
@@ -111,8 +112,10 @@ There is no sign-up route, and `signInWithOtp` is called with
 user and an active `admin_profiles` row.
 
 1. Create the owner-approved user in Supabase Dashboard → Authentication →
-   Users. For local development, the same can be done in local Studio (the URL
-   is printed by `supabase status`). Do not invent or commit an email address.
+   Users or through a trusted server-side Supabase Auth admin API. For local
+   development, the same can be done in local Studio (the URL is printed by
+   `supabase status`). Do not use a public browser signup flow, and do not invent
+   or commit an email address.
 2. Allowlist that existing Auth user with the SQL editor:
 
    ```sql
@@ -342,6 +345,12 @@ Then create/allowlist the first administrator as above. Configure Supabase Auth
 Site URL to the final HTTPS origin and add the exact
 `/admin/auth/callback` redirect. Keep anonymous collection off until the owner
 has separately approved the research notice and retention process.
+
+In the hosted project's Authentication settings, explicitly disable new-user
+signup before release. This blocks public client registration while preserving
+owner-controlled user creation through the Dashboard or trusted service-role
+Auth admin API. The application's magic-link request also keeps
+`shouldCreateUser: false`, so requesting a link cannot create an account.
 
 ### 2. Configure and deploy Vercel
 
