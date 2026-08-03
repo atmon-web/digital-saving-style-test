@@ -2,12 +2,17 @@
 
 import { redirect } from 'next/navigation';
 
-import { createServerSupabaseClient } from '@/src/lib/supabase/server';
+import {
+  clearLocalSupabaseAuthCookies,
+  createServerSupabaseClient,
+} from '@/src/lib/supabase/server';
+import { endAdminSession } from './logout';
 import {
   requestAdminMagicLink,
   type LoginState,
   type MagicLinkClient,
 } from './magic-link';
+import { resolveCanonicalSiteOrigin } from './site-origin';
 
 export type { LoginState } from './magic-link';
 
@@ -18,12 +23,12 @@ export async function loginAction(
   const client = await createServerSupabaseClient();
   return requestAdminMagicLink(formData, {
     client: client as MagicLinkClient | null,
-    siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000',
+    siteOrigin: resolveCanonicalSiteOrigin(process.env),
   });
 }
 
 export async function logoutAction(): Promise<never> {
   const client = await createServerSupabaseClient();
-  if (client) await client.auth.signOut();
+  await endAdminSession(client, clearLocalSupabaseAuthCookies);
   redirect('/admin/login');
 }

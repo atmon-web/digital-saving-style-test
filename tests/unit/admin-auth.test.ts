@@ -128,7 +128,7 @@ describe('magic-link requests', () => {
 
     await expect(requestAdminMagicLink(formData, {
       client,
-      siteUrl: 'https://example.test',
+      siteOrigin: 'https://example.test',
     })).resolves.toEqual({
       status: 'error',
       message: 'Enter a valid email address.',
@@ -145,7 +145,7 @@ describe('magic-link requests', () => {
 
     await expect(requestAdminMagicLink(formData, {
       client: { auth: { signInWithOtp } },
-      siteUrl: 'https://example.test',
+      siteOrigin: 'https://example.test',
     })).resolves.toMatchObject({ status: 'sent' });
     expect(signInWithOtp).toHaveBeenCalledWith({
       email: 'admin@example.test',
@@ -166,7 +166,25 @@ describe('magic-link requests', () => {
           signInWithOtp: vi.fn().mockResolvedValue({ error: { message: 'User not found' } }),
         },
       },
-      siteUrl: 'https://example.test',
+      siteOrigin: 'https://example.test',
+    })).resolves.toEqual({
+      status: 'sent',
+      message: 'If this address is approved, a sign-in link is on its way.',
+      email: 'unknown@example.test',
+    });
+  });
+
+  it('does not reveal provider network failures through the magic-link response', async () => {
+    const formData = new FormData();
+    formData.set('email', 'unknown@example.test');
+
+    await expect(requestAdminMagicLink(formData, {
+      client: {
+        auth: {
+          signInWithOtp: vi.fn().mockRejectedValue(new Error('network down')),
+        },
+      },
+      siteOrigin: 'https://example.test',
     })).resolves.toEqual({
       status: 'sent',
       message: 'If this address is approved, a sign-in link is on its way.',
@@ -180,11 +198,26 @@ describe('magic-link requests', () => {
 
     await expect(requestAdminMagicLink(formData, {
       client: null,
-      siteUrl: 'http://localhost:3000',
+      siteOrigin: 'http://localhost:3000',
     })).resolves.toEqual({
       status: 'unavailable',
       message: 'Administrator sign-in is not configured for this environment.',
     });
+  });
+
+  it('fails closed when the canonical site origin is unavailable', async () => {
+    const signInWithOtp = vi.fn();
+    const formData = new FormData();
+    formData.set('email', 'admin@example.test');
+
+    await expect(requestAdminMagicLink(formData, {
+      client: { auth: { signInWithOtp } },
+      siteOrigin: null,
+    })).resolves.toEqual({
+      status: 'unavailable',
+      message: 'Administrator sign-in is not configured for this environment.',
+    });
+    expect(signInWithOtp).not.toHaveBeenCalled();
   });
 });
 

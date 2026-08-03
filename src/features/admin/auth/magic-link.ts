@@ -27,21 +27,9 @@ const loginSchema = z.object({
 
 const SENT_MESSAGE = 'If this address is approved, a sign-in link is on its way.';
 
-function safeSiteUrl(candidate: string): string {
-  try {
-    const siteUrl = new URL(candidate);
-    if (siteUrl.protocol === 'http:' || siteUrl.protocol === 'https:') {
-      return siteUrl.origin;
-    }
-  } catch {
-    // Fall through to the local developer origin.
-  }
-  return 'http://localhost:3000';
-}
-
 export async function requestAdminMagicLink(
   formData: FormData,
-  options: { client: MagicLinkClient | null; siteUrl: string },
+  options: { client: MagicLinkClient | null; siteOrigin: string | null },
 ): Promise<LoginState> {
   const parsed = loginSchema.safeParse({
     email: formData.get('email'),
@@ -56,7 +44,7 @@ export async function requestAdminMagicLink(
     };
   }
 
-  if (!options.client) {
+  if (!options.client || !options.siteOrigin) {
     return {
       status: 'unavailable',
       message: 'Administrator sign-in is not configured for this environment.',
@@ -64,16 +52,20 @@ export async function requestAdminMagicLink(
   }
 
   const intendedRoute = safeAdminDestination(parsed.data.next);
-  const callback = new URL('/admin/auth/callback', safeSiteUrl(options.siteUrl));
+  const callback = new URL('/admin/auth/callback', options.siteOrigin);
   callback.searchParams.set('next', intendedRoute);
 
-  await options.client.auth.signInWithOtp({
-    email: parsed.data.email,
-    options: {
-      shouldCreateUser: false,
-      emailRedirectTo: callback.toString(),
-    },
-  });
+  try {
+    await options.client.auth.signInWithOtp({
+      email: parsed.data.email,
+      options: {
+        shouldCreateUser: false,
+        emailRedirectTo: callback.toString(),
+      },
+    });
+  } catch {
+    // Provider failures use the same response to avoid address enumeration.
+  }
 
   // Deliberately identical for unknown, unlisted and approved addresses.
   return { status: 'sent', message: SENT_MESSAGE, email: parsed.data.email };
