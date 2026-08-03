@@ -109,6 +109,10 @@ function mapQuestion(row: z.infer<typeof questionRowSchema>): Question {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  if (process.env.ANONYMOUS_RESULTS_ENABLED !== 'true') {
+    return json({ ok: false, retryable: false, status: 'disabled' }, 403);
+  }
+
   const contentType = request.headers.get('content-type')?.split(';')[0]?.trim();
   if (contentType !== 'application/json') {
     return json({ ok: false, retryable: false, status: 'invalid' }, 415);

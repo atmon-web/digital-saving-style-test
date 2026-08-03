@@ -22,8 +22,11 @@ port = 54323
 
 [auth]
 enabled = true
-site_url = "http://127.0.0.1:3100"
-additional_redirect_urls = ["http://127.0.0.1:3100/admin/auth/callback"]
+site_url = "http://127.0.0.1:3000"
+additional_redirect_urls = [
+  "http://127.0.0.1:3000/admin/auth/callback",
+  "http://127.0.0.1:3100/admin/auth/callback",
+]
 jwt_expiry = 3600
 enable_signup = true
 

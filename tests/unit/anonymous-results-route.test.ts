@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { seedContent } from '@/src/content/seed';
 import {
@@ -110,10 +110,26 @@ function streamedRequest(
 }
 
 beforeEach(() => {
+  vi.stubEnv('ANONYMOUS_RESULTS_ENABLED', 'true');
   state.client = client();
 });
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe('anonymous results route', () => {
+  it('fails closed before touching Supabase unless the server collection gate is enabled', async () => {
+    vi.stubEnv('ANONYMOUS_RESULTS_ENABLED', 'false');
+
+    const response = await POST(request(validPayload));
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ ok: false, retryable: false, status: 'disabled' });
+    expect(state.client?.from).not.toHaveBeenCalled();
+    expect(state.client?.rpc).not.toHaveBeenCalled();
+  });
+
   it('rejects missing explicit consent before touching the database', async () => {
     const withoutConsent: Partial<AnonymousResultSubmission> = { ...validPayload };
     delete withoutConsent.consent;
