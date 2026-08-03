@@ -58,6 +58,9 @@ export interface AssessmentResultSnapshot {
   scoringVersion: string;
   contentFingerprint: string;
   locale: Locale;
+  answers: Record<string, AnswerValue>;
+  followUpAnswers: Partial<Record<Dimension, Side>>;
+  scores: Record<Dimension, number>;
   result: TestResult;
   createdAt: string;
 }
@@ -657,6 +660,7 @@ export function CalculatingScreen({
   useEffect(() => {
     if (!session || !result) return;
     const storage = resultStorage === undefined ? browserResultStorage() : resultStorage;
+    const scores = calculateDimensionAverages(content.questions, session.answers);
     const snapshot: AssessmentResultSnapshot = {
       sessionId: session.id,
       testVersion: session.testVersion,
@@ -664,6 +668,9 @@ export function CalculatingScreen({
       scoringVersion: session.scoringVersion,
       contentFingerprint,
       locale,
+      answers: session.answers,
+      followUpAnswers: session.followUpAnswers,
+      scores,
       result,
       createdAt: new Date().toISOString(),
     };
@@ -675,7 +682,7 @@ export function CalculatingScreen({
 
     const timeout = window.setTimeout(goToResult, Math.max(0, Math.min(delayMs, 1_200)));
     return () => window.clearTimeout(timeout);
-  }, [contentFingerprint, delayMs, goToResult, locale, result, resultStorage, session]);
+  }, [content.questions, contentFingerprint, delayMs, goToResult, locale, result, resultStorage, session]);
 
   if (!ready) return restoringMessage(locale);
   if (!session || !result) return incompleteMessage(locale, navigator);

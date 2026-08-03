@@ -9,6 +9,8 @@ import { LanguageSwitch } from '@/src/components/ui/language-switch';
 import { createContentFingerprint } from '@/src/content/fingerprint';
 import { seedContent } from '@/src/content/seed';
 import {
+  answerValueSchema,
+  dimensionSchema,
   localeSchema,
   resultCodeSchema,
   sideSchema,
@@ -35,8 +37,13 @@ import { ShareCard } from '@/src/features/share-card/share-card';
 import { writeLocale } from '@/src/lib/i18n';
 
 import { DimensionScale } from './dimension-scale';
+import { AnonymousConsent } from './anonymous-consent';
 import { NeighbourCard } from './neighbour-card';
 import { ProfileHero } from './profile-hero';
+import {
+  anonymousResultDraftSchema,
+  type AnonymousResultDraft,
+} from './submit-anonymous-result';
 
 const DIMENSIONS = [
   'collection',
@@ -59,6 +66,14 @@ const resultSnapshotSchema = z.object({
   scoringVersion: z.string().trim().min(1),
   contentFingerprint: z.string().trim().min(1),
   locale: localeSchema,
+  answers: z.record(z.string(), answerValueSchema).optional(),
+  followUpAnswers: z.partialRecord(dimensionSchema, sideSchema).optional(),
+  scores: z.object({
+    collection: z.number().finite().min(1).max(5),
+    organization: z.number().finite().min(1).max(5),
+    retention: z.number().finite().min(1).max(5),
+    revisiting: z.number().finite().min(1).max(5),
+  }).strict().optional(),
   result: z.object({
     code: resultCodeSchema,
     neighbourCode: resultCodeSchema,
@@ -72,11 +87,16 @@ const resultSnapshotSchema = z.object({
   createdAt: z.string().datetime(),
 }).strict();
 
+interface LocalResult {
+  result: TestResult;
+  anonymousDraft: AnonymousResultDraft | null;
+}
+
 function parseLocalResult(
   raw: string | null,
   resultCode: ResultCode,
   content: SeedContent,
-): TestResult | null {
+): LocalResult | null {
   if (!raw) return null;
   try {
     const parsed = resultSnapshotSchema.safeParse(JSON.parse(raw));
@@ -116,11 +136,22 @@ function parseLocalResult(
     )) as Record<Dimension, number>;
     const neighbourCode = getNeighbourCode(resultCode, percentages);
     if (snapshot.result.neighbourCode !== neighbourCode) return null;
-    return {
+    const result: TestResult = {
       code: resultCode,
       neighbourCode,
       dimensions,
     };
+    const anonymousDraft = anonymousResultDraftSchema.safeParse({
+      testVersion: snapshot.testVersion,
+      questionVersion: snapshot.questionVersion,
+      scoringVersion: snapshot.scoringVersion,
+      language: snapshot.locale,
+      answers: snapshot.answers,
+      followUpAnswers: snapshot.followUpAnswers,
+      scores: snapshot.scores,
+      resultCode: snapshot.result.code,
+    });
+    return { result, anonymousDraft: anonymousDraft.success ? anonymousDraft.data : null };
   } catch {
     return null;
   }
@@ -139,7 +170,7 @@ function useLocalResult(
   resultCode: ResultCode,
   content: SeedContent,
   providedStorage?: Storage | null,
-): TestResult | null {
+): LocalResult | null {
   const readSnapshot = useCallback(() => {
     const storage = providedStorage === undefined ? browserResultStorage() : providedStorage;
     try {
@@ -276,7 +307,7 @@ function ValidResultPage({
 }) {
   const localResult = useLocalResult(resultCode, content, resultStorage);
   const result = useMemo<TestResult | null>(() => {
-    if (!previewPercentages) return localResult;
+    if (!previewPercentages) return localResult?.result ?? null;
     return {
       code: resultCode,
       neighbourCode: getNeighbourCode(resultCode, previewPercentages),
@@ -378,6 +409,14 @@ function ValidResultPage({
 
       <ProfileDetails locale={locale} profile={profile} />
       {neighbour && <NeighbourCard profile={neighbour} locale={locale} />}
+
+      {!previewPercentages && localResult?.anonymousDraft && (
+        <AnonymousConsent
+          enabled={content.settings.anonymousCollectionEnabled}
+          locale={locale}
+          draft={{ ...localResult.anonymousDraft, language: locale }}
+        />
+      )}
 
       {percentages && (
         <section className="space-y-4 rounded-[var(--radius-lg)] border-2 border-[var(--ink)] bg-[var(--surface)] p-6 text-center">

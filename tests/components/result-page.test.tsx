@@ -71,6 +71,38 @@ function rawResultStorage(raw: string): Storage {
   return storage;
 }
 
+function anonymousSnapshot(content = {
+  ...seedContent,
+  settings: { ...seedContent.settings, anonymousCollectionEnabled: true },
+}) {
+  const answers = Object.fromEntries(seedContent.questions.map((question) => [
+    question.id,
+    question.scoringDirection === 'forward' ? 1 : 5,
+  ]));
+  return {
+    sessionId: 'assessment-session-must-not-be-submitted',
+    testVersion: 'v1',
+    questionVersion: 'v1',
+    scoringVersion: 'v1',
+    contentFingerprint: createContentFingerprint(content),
+    locale: 'en-GB',
+    answers,
+    followUpAnswers: {},
+    scores: { collection: 1, organization: 1, retention: 1, revisiting: 1 },
+    result: {
+      code: 'AAAA',
+      neighbourCode: 'BAAA',
+      dimensions: {
+        collection: { average: 1, side: 'A', percentage: 0, usedFollowUp: false },
+        organization: { average: 1, side: 'A', percentage: 0, usedFollowUp: false },
+        retention: { average: 1, side: 'A', percentage: 0, usedFollowUp: false },
+        revisiting: { average: 1, side: 'A', percentage: 0, usedFollowUp: false },
+      },
+    },
+    createdAt: '2026-08-03T00:00:00.000Z',
+  };
+}
+
 afterEach(() => {
   cleanup();
   document.documentElement.lang = 'en';
@@ -78,6 +110,60 @@ afterEach(() => {
 });
 
 describe('result page', () => {
+  it('shows the separate consent choice only for a local result when collection is published on', () => {
+    const enabledContent = {
+      ...seedContent,
+      settings: { ...seedContent.settings, anonymousCollectionEnabled: true },
+    };
+    const snapshot = anonymousSnapshot(enabledContent);
+
+    const { rerender } = render(
+      <ResultPage
+        content={enabledContent}
+        resultCode="AAAA"
+        initialLocale="en-GB"
+        resultStorage={rawResultStorage(JSON.stringify(snapshot))}
+      />,
+    );
+    expect(screen.getByRole('region', { name: 'Anonymous research contribution' }))
+      .toBeInTheDocument();
+
+    const disabledContent = {
+      ...enabledContent,
+      settings: { ...enabledContent.settings, anonymousCollectionEnabled: false },
+    };
+    snapshot.contentFingerprint = createContentFingerprint(disabledContent);
+    rerender(
+      <ResultPage
+        content={disabledContent}
+        resultCode="AAAA"
+        initialLocale="en-GB"
+        resultStorage={rawResultStorage(JSON.stringify(snapshot))}
+      />,
+    );
+    expect(screen.queryByRole('region', { name: 'Anonymous research contribution' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('does not offer submission on a shared result page without a completed local snapshot', () => {
+    const content = {
+      ...seedContent,
+      settings: { ...seedContent.settings, anonymousCollectionEnabled: true },
+    };
+
+    render(
+      <ResultPage
+        content={content}
+        resultCode="AAAA"
+        initialLocale="en-GB"
+        resultStorage={new MemoryStorage()}
+      />,
+    );
+
+    expect(screen.queryByRole('region', { name: 'Anonymous research contribution' }))
+      .not.toBeInTheDocument();
+  });
+
   it('renders repository-provided profile content instead of the bundled seed', async () => {
     const content = {
       ...seedContent,

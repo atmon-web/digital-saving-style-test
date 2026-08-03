@@ -657,6 +657,9 @@ describe('calculation transition', () => {
       questionVersion: 'v1',
       scoringVersion: 'v1',
       contentFingerprint: createContentFingerprint(seedContent),
+      answers: completed,
+      followUpAnswers: {},
+      scores: { collection: 1, organization: 5, retention: 1, revisiting: 5 },
       result: { code: 'ABAB' },
     });
     expect(routeNavigator.replace).not.toHaveBeenCalled();

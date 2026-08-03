@@ -188,12 +188,12 @@ $checks = [ordered]@{
     $assessmentWorkflow.Contains("update public.test_settings set status = 'archived'") -and
     $assessmentWorkflow.Contains('profile_count <> 16')
   )
-  'pgTAP policy contract has exactly twenty-four assertions' = (
-    $policyTests.Contains('select plan(24);') -and
+  'pgTAP policy contract has exactly thirty-four assertions' = (
+    $policyTests.Contains('select plan(34);') -and
     [regex]::Matches(
       $policyTests,
       '(?im)^select (lives_ok|throws_ok|results_eq|is_empty)\('
-    ).Count -eq 24 -and
+    ).Count -eq 34 -and
     $policyTests.Contains('server RPC accepts a consented result for published versions') -and
     $policyTests.Contains('service role cannot read raw results directly') -and
     $policyTests.Contains('server RPC rejects missing consent') -and
