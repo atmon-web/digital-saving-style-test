@@ -34,3 +34,28 @@ body {
   color: var(--ink);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+.assessment-progress {
+  appearance: none;
+}
+
+.assessment-progress::-webkit-progress-bar {
+  background: var(--surface);
+}
+
+.assessment-progress::-webkit-progress-value {
+  background: var(--sage);
+}
+
+.assessment-progress::-moz-progress-bar {
+  background: var(--sage);
+}
+
+@keyframes calm-breathe {
+  0%, 100% { transform: scale(0.96) rotate(-3deg); }
+  50% { transform: scale(1.04) rotate(3deg); }
+}
+
+.calm-loader {
+  animation: calm-breathe 1.2s ease-in-out infinite;
+}

@@ -1,0 +1,353 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { seedContent } from '@/src/content/seed';
+import type { AnswerValue, Dimension } from '@/src/domain/types';
+import {
+  AssessmentHomeScreen,
+  AssessmentProvider,
+  AssessmentQuestionScreen,
+  CalculatingScreen,
+  FollowUpScreen,
+  RESULT_SNAPSHOT_STORAGE_KEY,
+  type AssessmentNavigator,
+} from '@/src/features/assessment/assessment-provider';
+import { createSessionStore, type SessionStore } from '@/src/lib/session/store';
+import type { AssessmentSession } from '@/src/lib/session/types';
+
+class MemoryStorage implements Storage {
+  readonly #values = new Map<string, string>();
+
+  get length(): number {
+    return this.#values.size;
+  }
+
+  clear(): void {
+    this.#values.clear();
+  }
+
+  getItem(key: string): string | null {
+    return this.#values.get(key) ?? null;
+  }
+
+  key(index: number): string | null {
+    return [...this.#values.keys()][index] ?? null;
+  }
+
+  removeItem(key: string): void {
+    this.#values.delete(key);
+  }
+
+  setItem(key: string, value: string): void {
+    this.#values.set(key, value);
+  }
+}
+
+function orderedQuestionIds(): string[] {
+  return seedContent.questions.map((question) => question.id);
+}
+
+function answersFor(
+  dimensionScores: Record<Dimension, AnswerValue>,
+): Record<string, AnswerValue> {
+  return Object.fromEntries(seedContent.questions.map((question) => {
+    const convertedScore = dimensionScores[question.dimension];
+    const rawScore = question.scoringDirection === 'reverse'
+      ? (6 - convertedScore) as AnswerValue
+      : convertedScore;
+    return [question.id, rawScore];
+  }));
+}
+
+function session(overrides: Partial<AssessmentSession> = {}): AssessmentSession {
+  return {
+    id: 'session-1',
+    testVersion: 'v1',
+    questionOrder: orderedQuestionIds(),
+    answers: {},
+    followUpAnswers: {},
+    currentIndex: 0,
+    locale: 'zh-CN',
+    revision: 0,
+    updatedAt: '2026-08-03T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function storeWith(initialSession?: AssessmentSession): SessionStore {
+  const storage = new MemoryStorage();
+  const store = createSessionStore({ storage, broadcastChannelFactory: null });
+  if (initialSession) store.write(initialSession);
+  return store;
+}
+
+function navigator() {
+  return {
+    push: vi.fn<(path: string) => void>(),
+    replace: vi.fn<(path: string) => void>(),
+  };
+}
+
+function FlowHarness({
+  children,
+  initialSession,
+  routeNavigator = navigator(),
+  createSessionOnMount = true,
+}: {
+  children: ReactNode;
+  initialSession?: AssessmentSession;
+  routeNavigator?: AssessmentNavigator;
+  createSessionOnMount?: boolean;
+}) {
+  return (
+    <AssessmentProvider
+      content={seedContent}
+      store={storeWith(initialSession)}
+      initialLocale={initialSession?.locale ?? 'zh-CN'}
+      createSessionOnMount={createSessionOnMount}
+      createQuestionOrder={orderedQuestionIds}
+      navigator={routeNavigator}
+    >
+      {children}
+    </AssessmentProvider>
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  document.cookie = 'digital-saving-style-locale=; Max-Age=0; Path=/';
+  document.documentElement.lang = 'en';
+});
+
+describe('core assessment answer flow', () => {
+  it('requires an answer, advances explicitly, and restores the answer after going back', async () => {
+    const user = userEvent.setup();
+    render(<FlowHarness><AssessmentQuestionScreen /></FlowHarness>);
+
+    expect(await screen.findByText('1 / 24')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '下一题' })).toBeDisabled();
+
+    await user.click(screen.getByRole('radio', { name: '比较像我' }));
+    expect(screen.getByText('1 / 24')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '下一题' })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: '下一题' }));
+    await user.click(screen.getByRole('button', { name: '上一题' }));
+
+    expect(screen.getByRole('radio', { name: '比较像我' })).toBeChecked();
+  });
+
+  it('maps number keys 1 through 5 to radio values without auto-advancing, then Enter advances', async () => {
+    const user = userEvent.setup();
+    render(<FlowHarness><AssessmentQuestionScreen /></FlowHarness>);
+    await screen.findByText('1 / 24');
+
+    const labels = ['完全不像我', '不太像我', '有点像也有点不像', '比较像我', '非常像我'];
+    for (let value = 1; value <= 5; value += 1) {
+      await user.keyboard(String(value));
+      expect(screen.getByRole('radio', { name: labels[value - 1] })).toBeChecked();
+      expect(screen.getByText('1 / 24')).toBeInTheDocument();
+    }
+
+    await user.keyboard('{Enter}');
+    expect(screen.getByText('2 / 24')).toBeInTheDocument();
+  });
+
+  it('uses arrow keys to change the radio value without navigating pages', async () => {
+    const user = userEvent.setup();
+    render(<FlowHarness><AssessmentQuestionScreen /></FlowHarness>);
+    await screen.findByText('1 / 24');
+
+    await user.click(screen.getByRole('radio', { name: '有点像也有点不像' }));
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('radio', { name: '比较像我' })).toBeChecked();
+    expect(screen.getByText('1 / 24')).toBeInTheDocument();
+
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('radio', { name: '有点像也有点不像' })).toBeChecked();
+    expect(screen.getByText('1 / 24')).toBeInTheDocument();
+  });
+
+  it('preserves the selected answer and question while switching language', async () => {
+    const user = userEvent.setup();
+    render(<FlowHarness><AssessmentQuestionScreen /></FlowHarness>);
+    await screen.findByText('1 / 24');
+
+    await user.click(screen.getByRole('radio', { name: '比较像我' }));
+    await user.click(screen.getByRole('button', { name: 'English' }));
+
+    expect(screen.getByText(/When I see an image, link or passage/)).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Quite like me' })).toBeChecked();
+    expect(screen.getByText('1 / 24')).toBeInTheDocument();
+    expect(document.documentElement).toHaveAttribute('lang', 'en-GB');
+  });
+
+  it('exposes the current one-based position through progress semantics', async () => {
+    render(<FlowHarness><AssessmentQuestionScreen /></FlowHarness>);
+
+    const progress = await screen.findByRole('progressbar', { name: '测试进度' });
+    expect(progress).toHaveAttribute('aria-valuemin', '1');
+    expect(progress).toHaveAttribute('aria-valuemax', '24');
+    expect(progress).toHaveAttribute('aria-valuenow', '1');
+    expect(screen.getByText('1 / 24')).toHaveAttribute('aria-current', 'step');
+  });
+
+  it('restores the saved question and answer from a local session', () => {
+    render(
+      <FlowHarness initialSession={session({ currentIndex: 3, answers: { q4: 4 } })}>
+        <AssessmentQuestionScreen />
+      </FlowHarness>,
+    );
+
+    expect(screen.getByText('4 / 24')).toBeInTheDocument();
+    expect(screen.getByText(/发现内容已经过时/)).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: '比较像我' })).toBeChecked();
+  });
+
+  it('asks for confirmation before leaving an assessment with answers', async () => {
+    const user = userEvent.setup();
+    const routeNavigator = navigator();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    render(
+      <FlowHarness
+        initialSession={session({ answers: { q1: 4 } })}
+        routeNavigator={routeNavigator}
+      >
+        <AssessmentQuestionScreen />
+      </FlowHarness>,
+    );
+
+    await user.click(screen.getByRole('link', { name: '离开测试' }));
+    expect(confirm).toHaveBeenCalledWith('你的进度已保存在这台设备上。确定要离开测试吗？');
+    expect(routeNavigator.push).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('link', { name: '离开测试' }));
+    expect(routeNavigator.push).toHaveBeenCalledWith('/');
+  });
+});
+
+describe('local-first introduction and follow-up routing', () => {
+  it('starts a new anonymous session from the bilingual introduction', async () => {
+    const user = userEvent.setup();
+    const routeNavigator = navigator();
+    const store = storeWith();
+    render(
+      <AssessmentProvider
+        content={seedContent}
+        store={store}
+        initialLocale="zh-CN"
+        createSessionOnMount={false}
+        createQuestionOrder={orderedQuestionIds}
+        navigator={routeNavigator}
+      >
+        <AssessmentHomeScreen />
+      </AssessmentProvider>,
+    );
+
+    expect(screen.getByText('约 3 分钟')).toBeInTheDocument();
+    expect(screen.getByText('这不是医学或心理诊断。')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(4);
+    await user.click(screen.getByRole('button', { name: '开始探索我的保存模式' }));
+
+    expect(store.read()).toMatchObject({ answers: {}, currentIndex: 0, locale: 'zh-CN' });
+    expect(store.read()?.questionOrder).toEqual(orderedQuestionIds());
+    expect(routeNavigator.push).toHaveBeenCalledWith('/test');
+  });
+
+  it('renders only the scenario for the one middle dimension', () => {
+    const completed = answersFor({ collection: 3, organization: 1, retention: 1, revisiting: 1 });
+    render(
+      <FlowHarness initialSession={session({ answers: completed })} createSessionOnMount={false}>
+        <FollowUpScreen />
+      </FlowHarness>,
+    );
+
+    expect(screen.getByRole('heading', { name: '还差一点点' })).toBeInTheDocument();
+    expect(screen.getByText(/很长的灵感合集/)).toBeInTheDocument();
+    expect(screen.queryByText(/新项目下载了很多图片和文件/)).not.toBeInTheDocument();
+  });
+
+  it('presents multiple middle-dimension prompts in fixed dimension order', async () => {
+    const user = userEvent.setup();
+    const completed = answersFor({ collection: 3, organization: 3, retention: 3, revisiting: 3 });
+    render(
+      <FlowHarness initialSession={session({ answers: completed })} createSessionOnMount={false}>
+        <FollowUpScreen />
+      </FlowHarness>,
+    );
+
+    expect(screen.getByText(/很长的灵感合集/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /先把整份内容保存下来/ }));
+    expect(screen.getByText(/新项目下载了很多图片和文件/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /暂时留在下载文件夹里/ }));
+    expect(screen.getByText(/一年没有打开的旧项目文件夹/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /完整保留下来/ }));
+    expect(screen.getByText(/突然有了一段空闲时间/)).toBeInTheDocument();
+  });
+
+  it('skips follow-ups and replaces the route when no dimension is in the middle', async () => {
+    const routeNavigator = navigator();
+    const completed = answersFor({ collection: 1, organization: 5, retention: 1, revisiting: 5 });
+    render(
+      <FlowHarness
+        initialSession={session({ answers: completed })}
+        routeNavigator={routeNavigator}
+        createSessionOnMount={false}
+      >
+        <FollowUpScreen />
+      </FlowHarness>,
+    );
+
+    await vi.waitFor(() => expect(routeNavigator.replace).toHaveBeenCalledWith('/calculating'));
+  });
+});
+
+describe('calculation transition', () => {
+  it('stores a result snapshot immediately and navigates within 1.2 seconds', async () => {
+    vi.useFakeTimers();
+    const routeNavigator = navigator();
+    const resultStorage = new MemoryStorage();
+    const completed = answersFor({ collection: 1, organization: 5, retention: 1, revisiting: 5 });
+    render(
+      <FlowHarness
+        initialSession={session({ answers: completed })}
+        routeNavigator={routeNavigator}
+        createSessionOnMount={false}
+      >
+        <CalculatingScreen resultStorage={resultStorage} delayMs={1_200} />
+      </FlowHarness>,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('正在整理你的保存模式');
+    expect(JSON.parse(resultStorage.getItem(RESULT_SNAPSHOT_STORAGE_KEY)!)).toMatchObject({
+      sessionId: 'session-1',
+      result: { code: 'ABAB' },
+    });
+    expect(routeNavigator.replace).not.toHaveBeenCalled();
+
+    await act(async () => vi.advanceTimersByTimeAsync(1_200));
+    expect(routeNavigator.replace).toHaveBeenCalledWith('/result/ABAB');
+  });
+
+  it('offers a visible control that skips the calm calculation transition', () => {
+    vi.useFakeTimers();
+    const routeNavigator = navigator();
+    const completed = answersFor({ collection: 1, organization: 5, retention: 1, revisiting: 5 });
+    render(
+      <FlowHarness
+        initialSession={session({ answers: completed })}
+        routeNavigator={routeNavigator}
+        createSessionOnMount={false}
+      >
+        <CalculatingScreen resultStorage={new MemoryStorage()} delayMs={1_200} />
+      </FlowHarness>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '跳过等待' }));
+    expect(routeNavigator.replace).toHaveBeenCalledWith('/result/ABAB');
+  });
+});
