@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { seedContent } from '@/src/content/seed';
 import {
   InvalidQuestionSetError,
+  InvalidRandomValueError,
   generateQuestionOrder,
 } from '@/src/domain/question-order';
 import type { Dimension, Question } from '@/src/domain/types';
@@ -31,6 +32,7 @@ describe('question order generation', () => {
     const order = generateQuestionOrder(seedContent.questions, mulberry32(42));
 
     expect(order).toHaveLength(24);
+    expect(new Set(order).size).toBe(24);
     expect(new Set(order)).toEqual(new Set(activeQuestions.map((question) => question.id)));
     for (let index = 2; index < order.length; index += 1) {
       const dimensions = order
@@ -44,6 +46,25 @@ describe('question order generation', () => {
     expect(generateQuestionOrder(seedContent.questions, mulberry32(42))).toEqual(
       generateQuestionOrder(seedContent.questions, mulberry32(42)),
     );
+  });
+
+  it.each([
+    { name: 'one', value: 1 },
+    { name: 'NaN', value: Number.NaN },
+    { name: 'a negative number', value: -0.01 },
+    { name: 'positive infinity', value: Number.POSITIVE_INFINITY },
+  ])('rejects $name from an injected random source', ({ value }) => {
+    expect(() => generateQuestionOrder(seedContent.questions, () => value))
+      .toThrow(InvalidRandomValueError);
+  });
+
+  it('rejects duplicate active ids even when dimension counts are valid', () => {
+    const duplicateActiveIds = seedContent.questions.map((question) =>
+      question.id === 'q5' ? { ...question, id: 'q1' as const } : question,
+    );
+
+    expect(() => generateQuestionOrder(duplicateActiveIds, mulberry32(42)))
+      .toThrow(InvalidQuestionSetError);
   });
 
   it('uses a deterministic round-robin fallback when random attempts fail', () => {

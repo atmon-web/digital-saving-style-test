@@ -17,11 +17,28 @@ export class InvalidQuestionSetError extends Error {
   }
 }
 
+export class InvalidRandomValueError extends Error {
+  constructor(value: number) {
+    super(`Expected random source to return a finite value in [0, 1), received ${value}`);
+    this.name = 'InvalidRandomValueError';
+  }
+}
+
+function getRandomValue(random: () => number): number {
+  const value = random();
+
+  if (!Number.isFinite(value) || value < 0 || value >= 1) {
+    throw new InvalidRandomValueError(value);
+  }
+
+  return value;
+}
+
 function shuffleQuestions(questions: Question[], random: () => number): Question[] {
   const shuffled = [...questions];
 
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(random() * (index + 1));
+    const swapIndex = Math.floor(getRandomValue(random) * (index + 1));
     [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
   }
 
@@ -48,7 +65,7 @@ function roundRobinFallback(questions: Question[], random: () => number): Questi
       questions.filter((question) => question.dimension === dimension),
     ]),
   ) as Record<Dimension, Question[]>;
-  const startIndex = Math.floor(random() * DIMENSIONS.length);
+  const startIndex = Math.floor(getRandomValue(random) * DIMENSIONS.length);
   const rotatedDimensions = [
     ...DIMENSIONS.slice(startIndex),
     ...DIMENSIONS.slice(0, startIndex),
@@ -69,6 +86,11 @@ export function generateQuestionOrder(
   random: () => number = Math.random,
 ): Question['id'][] {
   const activeQuestions = questions.filter((question) => question.active);
+  const activeIds = new Set(activeQuestions.map((question) => question.id));
+
+  if (activeIds.size !== activeQuestions.length) {
+    throw new InvalidQuestionSetError('Expected active question ids to be unique');
+  }
 
   for (const dimension of DIMENSIONS) {
     const activeCount = activeQuestions.filter(
