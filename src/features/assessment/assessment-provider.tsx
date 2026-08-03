@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import {
   createContext,
   useCallback,
@@ -14,7 +15,6 @@ import {
 import { CalmButton } from '@/src/components/ui/calm-button';
 import { createContentFingerprint } from '@/src/content/fingerprint';
 import { seedContent } from '@/src/content/seed';
-import { IllustrationFrame } from '@/src/components/ui/illustration-frame';
 import { LanguageSwitch } from '@/src/components/ui/language-switch';
 import type {
   AnswerValue,
@@ -520,11 +520,19 @@ export function AssessmentHomeScreen() {
           </a>
         </div>
       </section>
-      <IllustrationFrame decorative className="min-h-[420px]">
-        <p className="absolute left-1/2 top-1/2 w-48 -translate-x-1/2 -translate-y-1/2 rotate-[-6deg] text-center text-xl font-black">
-          {locale === 'zh-CN' ? '收集 · 整理\n留存 · 重访' : 'Collect · Organise\nRetain · Revisit'}
-        </p>
-      </IllustrationFrame>
+      <figure className="overflow-hidden rounded-[var(--radius-lg)] border-2 border-[var(--ink)] bg-[var(--surface)] shadow-[8px_8px_0_var(--ink)]">
+        <Image
+          src="/images/home/home-hero.png"
+          width={1254}
+          height={1254}
+          sizes="(min-width: 1024px) 40vw, 100vw"
+          priority
+          className="h-auto w-full object-contain"
+          alt={locale === 'zh-CN'
+            ? '整理数字保存内容的手绘插图'
+            : 'Hand-drawn illustration of organising saved digital content'}
+        />
+      </figure>
     </main>
   );
 }

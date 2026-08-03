@@ -444,6 +444,18 @@ describe('core assessment answer flow', () => {
 });
 
 describe('local-first introduction and follow-up routing', () => {
+  it('renders the supplied homepage illustration without the old overlay labels', () => {
+    render(
+      <FlowHarness createSessionOnMount={false}>
+        <AssessmentHomeScreen />
+      </FlowHarness>,
+    );
+
+    expect(screen.getByRole('img', { name: '整理数字保存内容的手绘插图' }))
+      .toHaveAttribute('src', expect.stringContaining('home-hero.png'));
+    expect(screen.queryByText(/收集.*整理.*留存.*重访/)).not.toBeInTheDocument();
+  });
+
   it('starts a new anonymous session from the bilingual introduction', async () => {
     const user = userEvent.setup();
     const routeNavigator = navigator();
