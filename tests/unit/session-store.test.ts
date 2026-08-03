@@ -42,6 +42,8 @@ class MemoryStorage implements Storage {
 const currentSession: AssessmentSession = {
   id: 'session-1',
   testVersion: 'v1',
+  questionVersion: 'v1',
+  scoringVersion: 'v1',
   questionOrder: ['q2', 'q1'],
   answers: { q2: 4 },
   followUpAnswers: { collection: 'A' },
@@ -67,6 +69,8 @@ describe('assessment session lifecycle', () => {
     act(() => {
       result.current.createNew({
         testVersion: 'v1',
+        questionVersion: 'v1',
+        scoringVersion: 'v1',
         questionOrder: ['q2', 'q1'],
         locale: 'zh-CN',
       });
@@ -74,6 +78,8 @@ describe('assessment session lifecycle', () => {
     expect(JSON.parse(storage.getItem(SESSION_KEY)!)).toEqual({
       id: 'session-1',
       testVersion: 'v1',
+      questionVersion: 'v1',
+      scoringVersion: 'v1',
       questionOrder: ['q2', 'q1'],
       answers: {},
       followUpAnswers: {},
@@ -99,6 +105,8 @@ describe('assessment session lifecycle', () => {
     expect(JSON.parse(storage.getItem(SESSION_KEY)!)).toEqual({
       id: 'session-1',
       testVersion: 'v1',
+      questionVersion: 'v1',
+      scoringVersion: 'v1',
       questionOrder: ['q2', 'q1'],
       answers: { q2: 4 },
       followUpAnswers: {},
@@ -124,6 +132,8 @@ describe('assessment session lifecycle', () => {
 
     act(() => result.current.createNew({
       testVersion: 'v1',
+      questionVersion: 'v1',
+      scoringVersion: 'v1',
       questionOrder: ['q1'],
       locale: 'zh-CN',
     }));
@@ -137,6 +147,18 @@ describe('assessment session lifecycle', () => {
 });
 
 describe('resilient session storage', () => {
+  it('migrates a legacy local session by deriving its seed-era content versions', () => {
+    const storage = new MemoryStorage();
+    const legacy: Partial<AssessmentSession> = { ...currentSession };
+    delete legacy.questionVersion;
+    delete legacy.scoringVersion;
+    storage.setItem(SESSION_KEY, JSON.stringify(legacy));
+
+    const store = createSessionStore({ storage, broadcastChannelFactory: null });
+
+    expect(store.read()).toEqual(currentSession);
+  });
+
   it('validates stored sessions before exposing them', () => {
     const storage = new MemoryStorage();
     storage.setItem(SESSION_KEY, JSON.stringify({
@@ -266,6 +288,8 @@ describe('resilient session storage', () => {
 
     act(() => result.current.createNew({
       testVersion: 'v1',
+      questionVersion: 'v1',
+      scoringVersion: 'v1',
       questionOrder: ['q1'],
       locale: 'en-GB',
     }));
@@ -273,6 +297,8 @@ describe('resilient session storage', () => {
     expect(result.current.session).toEqual({
       id: 'session-2',
       testVersion: 'v1',
+      questionVersion: 'v1',
+      scoringVersion: 'v1',
       questionOrder: ['q1'],
       answers: {},
       followUpAnswers: {},

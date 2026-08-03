@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import { CalmButton } from '@/src/components/ui/calm-button';
 import { LanguageSwitch } from '@/src/components/ui/language-switch';
-import { profiles, settings } from '@/src/content/seed';
+import { seedContent } from '@/src/content/seed';
 import {
   localeSchema,
   resultCodeSchema,
@@ -14,6 +14,8 @@ import {
   type Dimension,
   type Locale,
   type ResultCode,
+  type SavingProfile,
+  type SeedContent,
 } from '@/src/domain/types';
 import {
   classifyAverage,
@@ -66,13 +68,17 @@ const resultSnapshotSchema = z.object({
   createdAt: z.string().datetime(),
 }).strict();
 
-function parseLocalResult(raw: string | null, resultCode: ResultCode): TestResult | null {
+function parseLocalResult(
+  raw: string | null,
+  resultCode: ResultCode,
+  testVersion: string,
+): TestResult | null {
   if (!raw) return null;
   try {
     const parsed = resultSnapshotSchema.safeParse(JSON.parse(raw));
     if (!parsed.success) return null;
     const snapshot = parsed.data;
-    if (snapshot.testVersion !== settings.testVersion || snapshot.result.code !== resultCode) {
+    if (snapshot.testVersion !== testVersion || snapshot.result.code !== resultCode) {
       return null;
     }
     const dimensions = snapshot.result.dimensions;
@@ -118,7 +124,11 @@ function browserResultStorage(): Storage | null {
   }
 }
 
-function useLocalResult(resultCode: ResultCode, providedStorage?: Storage | null): TestResult | null {
+function useLocalResult(
+  resultCode: ResultCode,
+  testVersion: string,
+  providedStorage?: Storage | null,
+): TestResult | null {
   const readSnapshot = useCallback(() => {
     const storage = providedStorage === undefined ? browserResultStorage() : providedStorage;
     try {
@@ -136,10 +146,14 @@ function useLocalResult(resultCode: ResultCode, providedStorage?: Storage | null
     return () => window.removeEventListener('storage', handleStorage);
   }, [providedStorage]);
   const raw = useSyncExternalStore(subscribe, readSnapshot, () => null);
-  return useMemo(() => parseLocalResult(raw, resultCode), [raw, resultCode]);
+  return useMemo(
+    () => parseLocalResult(raw, resultCode, testVersion),
+    [raw, resultCode, testVersion],
+  );
 }
 
 export interface ResultPageProps {
+  content?: SeedContent;
   resultCode: string;
   initialLocale: Locale;
   resultStorage?: Storage | null;
@@ -169,7 +183,7 @@ function ProfileDetails({
   profile,
 }: {
   locale: Locale;
-  profile: (typeof profiles)[number];
+  profile: SavingProfile;
 }) {
   const strengths = locale === 'zh-CN' ? profile.strengths.zhCN : profile.strengths.enGB;
   const challenges = locale === 'zh-CN' ? profile.challenges.zhCN : profile.challenges.enGB;
@@ -199,6 +213,7 @@ function ProfileDetails({
 }
 
 export function ResultPage({
+  content = seedContent,
   resultCode,
   initialLocale,
   resultStorage,
@@ -210,6 +225,7 @@ export function ResultPage({
   if (!parsedCode.success) return <FriendlyNotFound locale={locale} />;
   return (
     <ValidResultPage
+      content={content}
       resultCode={parsedCode.data}
       locale={locale}
       onLocaleChange={(nextLocale) => {
@@ -223,22 +239,24 @@ export function ResultPage({
 }
 
 function ValidResultPage({
+  content,
   resultCode,
   locale,
   onLocaleChange,
   resultStorage,
   shareImage,
 }: {
+  content: SeedContent;
   resultCode: ResultCode;
   locale: Locale;
   onLocaleChange: (locale: Locale) => void;
   resultStorage?: Storage | null;
   shareImage: typeof generateShareImage;
 }) {
-  const result = useLocalResult(resultCode, resultStorage);
-  const profile = profiles.find((candidate) => candidate.code === resultCode)!;
+  const result = useLocalResult(resultCode, content.settings.testVersion, resultStorage);
+  const profile = content.profiles.find((candidate) => candidate.code === resultCode)!;
   const neighbour = result
-    ? profiles.find((candidate) => candidate.code === result.neighbourCode)
+    ? content.profiles.find((candidate) => candidate.code === result.neighbourCode)
     : undefined;
   const shareCardRef = useRef<HTMLElement | null>(null);
   const [sharing, setSharing] = useState(false);

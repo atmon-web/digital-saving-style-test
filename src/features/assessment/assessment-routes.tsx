@@ -5,8 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { LanguageSwitch } from '@/src/components/ui/language-switch';
-import { seedContent } from '@/src/content/seed';
-import type { Locale } from '@/src/domain/types';
+import type { Locale, SeedContent } from '@/src/domain/types';
 import { writeLocale } from '@/src/lib/i18n';
 
 import {
@@ -23,9 +22,10 @@ export type AssessmentRouteView = 'home' | 'test' | 'follow-up' | 'calculating';
 export interface AssessmentRouteProps {
   view: AssessmentRouteView;
   initialLocale: Locale;
+  content: SeedContent;
 }
 
-export function AssessmentRoute({ view, initialLocale }: AssessmentRouteProps) {
+export function AssessmentRoute({ view, initialLocale, content }: AssessmentRouteProps) {
   const router = useRouter();
   const navigator = useMemo<AssessmentNavigator>(() => ({
     push: (path) => router.push(path),
@@ -34,7 +34,7 @@ export function AssessmentRoute({ view, initialLocale }: AssessmentRouteProps) {
 
   return (
     <AssessmentProvider
-      content={seedContent}
+      content={content}
       navigator={navigator}
       initialLocale={initialLocale}
       createSessionOnMount={view === 'test'}

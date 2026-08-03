@@ -76,6 +76,8 @@ function session(overrides: Partial<AssessmentSession> = {}): AssessmentSession 
   return {
     id: 'session-1',
     testVersion: 'v1',
+    questionVersion: 'v1',
+    scoringVersion: 'v1',
     questionOrder: orderedQuestionIds(),
     answers: {},
     followUpAnswers: {},

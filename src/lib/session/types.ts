@@ -14,6 +14,8 @@ import {
 export interface AssessmentSession {
   id: string;
   testVersion: string;
+  questionVersion: string;
+  scoringVersion: string;
   questionOrder: string[];
   answers: Record<string, AnswerValue>;
   followUpAnswers: Partial<Record<Dimension, Side>>;
@@ -26,6 +28,8 @@ export interface AssessmentSession {
 export const assessmentSessionSchema: z.ZodType<AssessmentSession> = z.object({
   id: z.string().trim().min(1),
   testVersion: z.string().trim().min(1),
+  questionVersion: z.string().trim().min(1),
+  scoringVersion: z.string().trim().min(1),
   questionOrder: z.array(z.string().trim().min(1)),
   answers: z.record(z.string(), answerValueSchema),
   followUpAnswers: z.partialRecord(dimensionSchema, sideSchema),

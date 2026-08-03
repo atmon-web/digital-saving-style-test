@@ -10,6 +10,8 @@ import type { AssessmentSession } from './types';
 
 export interface CreateAssessmentSessionInput {
   testVersion: string;
+  questionVersion: string;
+  scoringVersion: string;
   questionOrder: string[];
   locale: Locale;
 }
@@ -70,6 +72,8 @@ export function useAssessmentSession(
     const next: AssessmentSession = {
       id: createId(),
       testVersion: input.testVersion,
+      questionVersion: input.questionVersion,
+      scoringVersion: input.scoringVersion,
       questionOrder: [...input.questionOrder],
       answers: {},
       followUpAnswers: {},

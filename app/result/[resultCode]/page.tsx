@@ -1,5 +1,6 @@
 import { RESULT_CODES } from '@/src/domain/profile-mapping';
 import type { ResultCode } from '@/src/domain/types';
+import { loadPublicContent } from '@/src/content/load-public-content';
 import { ResultPage } from '@/src/features/results/result-page';
 import { readRequestLocale } from '@/src/lib/i18n/request-locale';
 
@@ -14,5 +15,7 @@ export default async function ResultRoute({
 }) {
   const { resultCode } = await params;
   const validatedCode = isResultCode(resultCode) ? resultCode : '';
-  return <ResultPage resultCode={validatedCode} initialLocale={await readRequestLocale()} />;
+  const locale = await readRequestLocale();
+  const content = await loadPublicContent(locale);
+  return <ResultPage content={content} resultCode={validatedCode} initialLocale={locale} />;
 }

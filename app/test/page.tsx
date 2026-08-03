@@ -1,6 +1,9 @@
 import { AssessmentRoute } from '@/src/features/assessment/assessment-routes';
+import { loadPublicContent } from '@/src/content/load-public-content';
 import { readRequestLocale } from '@/src/lib/i18n/request-locale';
 
 export default async function TestPage() {
-  return <AssessmentRoute view="test" initialLocale={await readRequestLocale()} />;
+  const locale = await readRequestLocale();
+  const content = await loadPublicContent(locale);
+  return <AssessmentRoute view="test" initialLocale={locale} content={content} />;
 }

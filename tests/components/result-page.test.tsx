@@ -4,6 +4,7 @@ import { hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { seedContent } from '@/src/content/seed';
 import { RESULT_SNAPSHOT_STORAGE_KEY } from '@/src/features/assessment/assessment-provider';
 import { ResultPage } from '@/src/features/results/result-page';
 
@@ -73,6 +74,27 @@ afterEach(() => {
 });
 
 describe('result page', () => {
+  it('renders repository-provided profile content instead of the bundled seed', async () => {
+    const content = {
+      ...seedContent,
+      profiles: seedContent.profiles.map((profile) => profile.code === 'ABAB'
+        ? { ...profile, name: { ...profile.name, enGB: 'Remote Cloud Librarian' } }
+        : profile),
+    };
+
+    render(
+      <ResultPage
+        content={content}
+        resultCode="ABAB"
+        initialLocale="en-GB"
+        resultStorage={personalisedStorage()}
+      />,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Remote Cloud Librarian' }))
+      .toBeInTheDocument();
+  });
+
   it('shows the complete personalised profile and calculated neighbour', async () => {
     render(
       <ResultPage

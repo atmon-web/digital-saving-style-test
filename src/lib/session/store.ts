@@ -41,7 +41,18 @@ function browserBroadcastChannelFactory(): ((name: string) => SessionBroadcastCh
 }
 
 function parseSession(value: unknown): AssessmentSession | null {
-  const parsed = assessmentSessionSchema.safeParse(value);
+  const legacyCandidate = value && typeof value === 'object'
+    && !('questionVersion' in value)
+    && !('scoringVersion' in value)
+    && 'testVersion' in value
+    && typeof value.testVersion === 'string'
+      ? {
+          ...value,
+          questionVersion: value.testVersion,
+          scoringVersion: value.testVersion,
+        }
+      : value;
+  const parsed = assessmentSessionSchema.safeParse(legacyCandidate);
   return parsed.success ? parsed.data : null;
 }
 

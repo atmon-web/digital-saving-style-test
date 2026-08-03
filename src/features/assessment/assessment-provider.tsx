@@ -133,7 +133,12 @@ export function AssessmentProvider({
   const createdOnMount = useRef(false);
 
   const sessionIsCompatible = useMemo(() => {
-    if (!session || session.testVersion !== content.settings.testVersion) return false;
+    if (
+      !session
+      || session.testVersion !== content.settings.testVersion
+      || session.questionVersion !== content.settings.questionVersion
+      || session.scoringVersion !== content.settings.scoringVersion
+    ) return false;
     const activeIds = content.questions
       .filter((question) => question.active)
       .map((question) => question.id);
@@ -141,14 +146,16 @@ export function AssessmentProvider({
     if (new Set(session.questionOrder).size !== activeIds.length) return false;
     const activeIdSet = new Set<string>(activeIds);
     return session.questionOrder.every((questionId) => activeIdSet.has(questionId));
-  }, [content.questions, content.settings.testVersion, session]);
+  }, [content.questions, content.settings, session]);
   const usableSession = sessionIsCompatible ? session : null;
 
   const createNewSession = useCallback(() => createNew({
     testVersion: content.settings.testVersion,
+    questionVersion: content.settings.questionVersion,
+    scoringVersion: content.settings.scoringVersion,
     questionOrder: createQuestionOrder(content.questions),
     locale,
-  }), [content.questions, content.settings.testVersion, createNew, createQuestionOrder, locale]);
+  }), [content.questions, content.settings, createNew, createQuestionOrder, locale]);
 
   useEffect(() => {
     if (!ready) return;
