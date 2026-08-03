@@ -144,6 +144,41 @@ supabase stop
 - Fixture fail-closed check: without confirmation it exited before invoking the CLI with `Refusing to reset Supabase`.
 - Live environment probe: the approved local plan printed successfully, then setup stopped at `spawn supabase ENOENT`; both Supabase CLI and Docker are absent, so no live gate is claimed as passed.
 
+## Review fix round 2/5
+
+### Schema-aligned fixture provisioning
+
+- Corrected the local fixture insert to match the real `admin_profiles(user_id, active)` schema. Administrator email remains in the local Auth user and JWT, where the application audit path reads it; it is not duplicated into a nonexistent profile column.
+- Added a static migration/fixture SQL contract that parses the declared `admin_profiles` columns and fails when fixture insert columns drift from the checked-in schema.
+
+### Destructive browser-target isolation
+
+- Added a shared local-browser target guard used before fixture setup. The destructive runner rejects any ambient `PLAYWRIGHT_BASE_URL` or `PLAYWRIGHT_PORT`, including apparently local values, before it can invoke database reset.
+- After the clean preflight, the runner constructs a new child environment with the only approved values: `PLAYWRIGHT_BASE_URL=http://127.0.0.1:3100`, `PLAYWRIGHT_PORT=3100`, and managed-local-server mode enabled.
+- The Playwright runner now honours that managed-local-server flag, starts its own Next server bound to `127.0.0.1:3100`, waits for that exact origin, and passes the same exact base URL to the browser process. An ambient external or divergent-port target cannot reach the mutation fixture.
+
+### Failure-safe generated-state cleanup
+
+- Teardown now attempts generated `.auth` deletion whether local database reset succeeds or fails. A reset error is rethrown after deletion, and combined reset/deletion failures are reported together instead of one masking the other.
+- Setup failure cleanup likewise attempts both the compensating reset (when initial reset completed) and generated-state deletion, preserving the original setup failure together with any cleanup failures.
+
+### TDD evidence
+
+1. RED: the expanded focused suite ran 13 cases with 7 intended failures: teardown left `.auth`, fixture SQL emitted `email`, four ambient target cases reached reset, and the approved local target resolver did not exist.
+2. GREEN: after the minimal schema, target-guard and cleanup changes, the same focused suite passed 13/13.
+3. Mutation coverage: adding an unknown fixture insert column fails the schema contract; removing either target guard lets a hostile environment reach the fake reset; moving auth deletion after a throwing reset leaves the seeded `.auth` directory and fails the cleanup case.
+
+### Fix-round verification
+
+- Fixture/target contracts: 13/13 passed.
+- Playwright discovery: 16 tests across five files and two Chromium projects.
+- Default browser suite: 13 passed, 3 explicitly skipped live Supabase gates, 0 failed.
+- Unit and component suite: 28 files, 293/293 tests passed.
+- TypeScript: passed with no emitted files.
+- ESLint: passed with no reported warnings or errors.
+- Production build: Next.js 16.2.12 compiled, type-checked and generated all 15 routes.
+- Live gate: Supabase CLI and Docker remain unavailable, so local reset, pgTAP and live mutation tests are still not claimed as passed.
+
 ## Commit
 
 Implementation commit: `32f9be1` — `test: verify complete responsive assessment experience`

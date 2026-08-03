@@ -9,6 +9,8 @@ const playwrightCli = path.join(root, 'node_modules', '@playwright', 'test', 'cl
 const nextCli = path.join(root, 'node_modules', 'next', 'dist', 'bin', 'next');
 const port = process.env.PLAYWRIGHT_PORT ?? '3100';
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://127.0.0.1:${port}`;
+const manageLocalServer = process.env.PLAYWRIGHT_MANAGE_LOCAL_SERVER === '1'
+  || !process.env.PLAYWRIGHT_BASE_URL;
 const anonymousResultsEnabled = process.env.LIVE_SUPABASE_ANONYMOUS_E2E === '1'
   ? 'true'
   : 'false';
@@ -51,7 +53,7 @@ async function stopServer(server) {
 let server;
 let exitCode = 1;
 try {
-  if (!process.env.PLAYWRIGHT_BASE_URL) {
+  if (manageLocalServer) {
     server = spawn(process.execPath, [nextCli, 'dev', '--hostname', '127.0.0.1', '--port', port], {
       cwd: root,
       env: { ...process.env, ANONYMOUS_RESULTS_ENABLED: anonymousResultsEnabled },

@@ -9,20 +9,23 @@ import {
   setupFixture,
   teardownFixture,
 } from './e2e/supabase-fixture.mjs';
+import { localBrowserEnvironment } from './e2e/local-browser-target.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const e2eRunner = path.join(root, 'scripts', 'run-playwright-e2e.mjs');
 let exitCode = 1;
 let setupCompleted = false;
+let approvedEnvironment;
 
 try {
-  const runtime = await setupFixture();
+  approvedEnvironment = localBrowserEnvironment(process.env);
+  const runtime = await setupFixture(approvedEnvironment);
   setupCompleted = true;
-  await runLocalDatabaseTests();
+  await runLocalDatabaseTests(approvedEnvironment);
   const tests = spawn(process.execPath, [e2eRunner, 'tests/e2e/admin.spec.ts'], {
     cwd: root,
     env: {
-      ...process.env,
+      ...approvedEnvironment,
       LIVE_SUPABASE_ADMIN_E2E: '1',
       LIVE_SUPABASE_NON_ADMIN_E2E: '1',
       LIVE_SUPABASE_ANONYMOUS_E2E: '1',
@@ -42,7 +45,7 @@ try {
 } finally {
   if (setupCompleted) {
     try {
-      await teardownFixture();
+      await teardownFixture(approvedEnvironment);
     } catch (error) {
       console.error(`Fixture teardown failed: ${error instanceof Error ? error.message : error}`);
       exitCode = 1;

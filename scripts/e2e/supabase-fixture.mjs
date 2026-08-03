@@ -151,8 +151,8 @@ async function createFixtureUser(serviceClient, email, password) {
 async function configureAdminAndSettings(adminUserId, environment) {
   const sql = `
 begin;
-insert into public.admin_profiles (user_id, email, active)
-values ('${adminUserId}', 'playwright-admin@example.test', true);
+insert into public.admin_profiles (user_id, active)
+values ('${adminUserId}', true);
 update public.test_settings
 set allow_anonymous_results = true
 where stable_key = 'default' and status = 'published';
@@ -272,13 +272,24 @@ export async function setupFixture(environment = process.env) {
       nonAdminStatePath,
     };
   } catch (error) {
-    await rm(generatedDirectory, { recursive: true, force: true });
+    const cleanupErrors = [];
     if (resetCompleted) {
       try {
         await resetLocalDatabase(environment);
       } catch (cleanupError) {
-        throw new AggregateError([error, cleanupError], 'Fixture setup and cleanup both failed.');
+        cleanupErrors.push(cleanupError);
       }
+    }
+    try {
+      await rm(generatedDirectory, { recursive: true, force: true });
+    } catch (cleanupError) {
+      cleanupErrors.push(cleanupError);
+    }
+    if (cleanupErrors.length > 0) {
+      throw new AggregateError(
+        [error, ...cleanupErrors],
+        'Fixture setup failed and one or more cleanup operations also failed.',
+      );
     }
     throw error;
   }
@@ -291,8 +302,21 @@ export async function runLocalDatabaseTests(environment = process.env) {
 
 export async function teardownFixture(environment = process.env) {
   assertMutableLocalTarget(environment);
-  await resetLocalDatabase(environment);
-  await rm(generatedDirectory, { recursive: true, force: true });
+  const errors = [];
+  try {
+    await resetLocalDatabase(environment);
+  } catch (error) {
+    errors.push(error);
+  }
+  try {
+    await rm(generatedDirectory, { recursive: true, force: true });
+  } catch (error) {
+    errors.push(error);
+  }
+  if (errors.length === 1) throw errors[0];
+  if (errors.length > 1) {
+    throw new AggregateError(errors, 'Fixture reset and auth-state cleanup both failed.');
+  }
 }
 
 async function main() {
