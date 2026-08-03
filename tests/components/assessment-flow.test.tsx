@@ -1,8 +1,10 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import RootLayout from '@/app/layout';
 import { seedContent } from '@/src/content/seed';
 import type { AnswerValue, Dimension } from '@/src/domain/types';
 import {
@@ -16,6 +18,14 @@ import {
 } from '@/src/features/assessment/assessment-provider';
 import { createSessionStore, type SessionStore } from '@/src/lib/session/store';
 import type { AssessmentSession } from '@/src/lib/session/types';
+
+const requestCookie = vi.hoisted(() => ({
+  get: vi.fn<(name: string) => { name: string; value: string } | undefined>(),
+}));
+
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ get: requestCookie.get }),
+}));
 
 class MemoryStorage implements Storage {
   readonly #values = new Map<string, string>();
@@ -121,6 +131,90 @@ afterEach(() => {
   vi.restoreAllMocks();
   document.cookie = 'digital-saving-style-locale=; Max-Age=0; Path=/';
   document.documentElement.lang = 'en';
+  requestCookie.get.mockReset();
+});
+
+describe('hydration-safe local restoration', () => {
+  it('keeps the server and first client render identical before restoring local storage', () => {
+    const routeNavigator = navigator();
+    const serverStore = storeWith();
+    const restoredStore = storeWith(session({ currentIndex: 3, answers: { q4: 4 } }));
+    const markup = (store: SessionStore) => renderToString(
+      <AssessmentProvider
+        content={seedContent}
+        store={store}
+        initialLocale="zh-CN"
+        createQuestionOrder={orderedQuestionIds}
+        navigator={routeNavigator}
+      >
+        <AssessmentQuestionScreen />
+      </AssessmentProvider>,
+    );
+
+    const serverMarkup = markup(serverStore);
+    const firstClientMarkup = markup(restoredStore);
+
+    expect(serverMarkup).toContain('正在准备题目');
+    expect(firstClientMarkup).toBe(serverMarkup);
+  });
+
+  it('derives English initial content and the root html language from the request cookie', async () => {
+    requestCookie.get.mockImplementation((name) => name === 'digital-saving-style-locale'
+      ? { name, value: 'en-GB' }
+      : undefined);
+    const { readRequestLocale } = await import('@/src/lib/i18n/request-locale');
+
+    await expect(readRequestLocale()).resolves.toBe('en-GB');
+
+    const layoutMarkup = renderToString(await RootLayout({ children: <p>English content</p> }));
+    expect(layoutMarkup).toContain('<html lang="en-GB"');
+
+    const homeMarkup = renderToString(
+      <AssessmentProvider
+        content={seedContent}
+        store={storeWith()}
+        initialLocale="en-GB"
+        createSessionOnMount={false}
+        createQuestionOrder={orderedQuestionIds}
+        navigator={navigator()}
+      >
+        <AssessmentHomeScreen />
+      </AssessmentProvider>,
+    );
+    expect(homeMarkup).toContain('About 3 minutes');
+    expect(homeMarkup).not.toContain('约 3 分钟');
+  });
+
+  it.each([
+    ['an old test version', session({ testVersion: 'v0' })],
+    ['a duplicate and missing active question', session({
+      questionOrder: [...orderedQuestionIds().slice(0, 23), 'q1'],
+    })],
+    ['a question outside current active content', session({
+      questionOrder: [...orderedQuestionIds().slice(0, 23), 'q99'],
+    })],
+  ])('rejects %s even when the stored session is schema-valid', async (_case, staleSession) => {
+    const store = storeWith(staleSession);
+    render(
+      <AssessmentProvider
+        content={seedContent}
+        store={store}
+        initialLocale="zh-CN"
+        createQuestionOrder={orderedQuestionIds}
+        navigator={navigator()}
+      >
+        <AssessmentQuestionScreen />
+      </AssessmentProvider>,
+    );
+
+    await screen.findByText('1 / 24');
+    expect(store.read()).toMatchObject({
+      testVersion: 'v1',
+      questionOrder: orderedQuestionIds(),
+      answers: {},
+      currentIndex: 0,
+    });
+  });
 });
 
 describe('core assessment answer flow', () => {

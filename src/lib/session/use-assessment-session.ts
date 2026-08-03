@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { AnswerValue, Dimension, Locale, Side } from '@/src/domain/types';
 import { writeLocale } from '@/src/lib/i18n';
@@ -19,6 +19,11 @@ export interface AssessmentSessionAdapters {
   now?: () => Date;
 }
 
+const subscribeToHydration = () => () => {};
+const getHydratedClientSnapshot = () => true;
+const getHydratedServerSnapshot = () => false;
+const getServerSessionSnapshot = () => null;
+
 function createSessionId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -31,18 +36,33 @@ export function useAssessmentSession(
   adapters: AssessmentSessionAdapters = {},
 ) {
   const [store] = useState(() => providedStore ?? createSessionStore());
-  const [session, setSession] = useState<AssessmentSession | null>(() => store.read());
+  const restoredSession = useSyncExternalStore(
+    subscribeToHydration,
+    store.read,
+    getServerSessionSnapshot,
+  );
+  const ready = useSyncExternalStore(
+    subscribeToHydration,
+    getHydratedClientSnapshot,
+    getHydratedServerSnapshot,
+  );
+  const [localSession, setLocalSession] = useState<AssessmentSession | null | undefined>(undefined);
+  const session = localSession === undefined ? restoredSession : localSession;
   const [conflict, setConflict] = useState<AssessmentSession | null>(null);
   const sessionRef = useRef(session);
   const [createId] = useState<() => string>(() => adapters.createId ?? createSessionId);
   const [now] = useState<() => Date>(() => adapters.now ?? (() => new Date()));
+
+  useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
 
   useEffect(() => store.subscribe(setConflict), [store]);
 
   const persist = useCallback((next: AssessmentSession): AssessmentSession => {
     const saved = store.write(next);
     sessionRef.current = saved;
-    setSession(saved);
+    setLocalSession(saved);
     return saved;
   }, [store]);
 
@@ -102,7 +122,7 @@ export function useAssessmentSession(
   const reset = useCallback(() => {
     store.clear();
     sessionRef.current = null;
-    setSession(null);
+    setLocalSession(null);
     setConflict(null);
   }, [store]);
 
@@ -123,6 +143,7 @@ export function useAssessmentSession(
 
   return {
     session,
+    ready,
     persistent: store.persistent,
     conflict,
     createNew,

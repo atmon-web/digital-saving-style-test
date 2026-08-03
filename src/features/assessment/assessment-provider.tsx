@@ -114,6 +114,7 @@ export function AssessmentProvider({
   const assessment = useAssessmentSession(store);
   const {
     session,
+    ready,
     persistent,
     conflict,
     createNew,
@@ -123,11 +124,24 @@ export function AssessmentProvider({
     setLocale,
     acceptConflict: acceptIncomingConflict,
     dismissConflict,
+    reset,
   } = assessment;
   const [locale, setLocaleState] = useState<Locale>(
-    () => session?.locale ?? initialLocale ?? content.settings.defaultLocale,
+    () => initialLocale ?? content.settings.defaultLocale,
   );
   const createdOnMount = useRef(false);
+
+  const sessionIsCompatible = useMemo(() => {
+    if (!session || session.testVersion !== content.settings.testVersion) return false;
+    const activeIds = content.questions
+      .filter((question) => question.active)
+      .map((question) => question.id);
+    if (session.questionOrder.length !== activeIds.length) return false;
+    if (new Set(session.questionOrder).size !== activeIds.length) return false;
+    const activeIdSet = new Set<string>(activeIds);
+    return session.questionOrder.every((questionId) => activeIdSet.has(questionId));
+  }, [content.questions, content.settings.testVersion, session]);
+  const usableSession = sessionIsCompatible ? session : null;
 
   const createNewSession = useCallback(() => createNew({
     testVersion: content.settings.testVersion,
@@ -136,27 +150,43 @@ export function AssessmentProvider({
   }), [content.questions, content.settings.testVersion, createNew, createQuestionOrder, locale]);
 
   useEffect(() => {
+    if (!ready) return;
+    if (session && !sessionIsCompatible) {
+      reset();
+      if (createSessionOnMount) {
+        createdOnMount.current = true;
+        createNewSession();
+      }
+      return;
+    }
     if (!createSessionOnMount || session || createdOnMount.current) return;
     createdOnMount.current = true;
     createNewSession();
-  }, [createNewSession, createSessionOnMount, session]);
+  }, [
+    createNewSession,
+    createSessionOnMount,
+    ready,
+    reset,
+    session,
+    sessionIsCompatible,
+  ]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
 
-  const totalQuestions = session?.questionOrder.length ?? content.questions.filter(
+  const totalQuestions = usableSession?.questionOrder.length ?? content.questions.filter(
     (question) => question.active,
   ).length;
-  const safeIndex = session && totalQuestions > 0
-    ? Math.min(session.currentIndex, totalQuestions - 1)
+  const safeIndex = usableSession && totalQuestions > 0
+    ? Math.min(usableSession.currentIndex, totalQuestions - 1)
     : 0;
-  const currentQuestionId = session?.questionOrder[safeIndex];
+  const currentQuestionId = usableSession?.questionOrder[safeIndex];
   const currentQuestion = currentQuestionId
     ? content.questions.find((question) => question.id === currentQuestionId) ?? null
     : null;
-  const selectedValue = currentQuestion && session
-    ? session.answers[currentQuestion.id]
+  const selectedValue = currentQuestion && usableSession
+    ? usableSession.answers[currentQuestion.id]
     : undefined;
 
   const switchLocale = useCallback((nextLocale: Locale) => {
@@ -197,7 +227,7 @@ export function AssessmentProvider({
 
   const value = useMemo<AssessmentContextValue>(() => ({
     content,
-    session,
+    session: usableSession,
     locale,
     navigator,
     persistent,
@@ -230,7 +260,7 @@ export function AssessmentProvider({
     safeIndex,
     selectAnswer,
     selectedValue,
-    session,
+    usableSession,
     switchLocale,
     totalQuestions,
   ]);

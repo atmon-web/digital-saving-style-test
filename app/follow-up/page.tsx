@@ -1,31 +1,6 @@
-'use client';
+import { AssessmentRoute } from '@/src/features/assessment/assessment-routes';
+import { readRequestLocale } from '@/src/lib/i18n/request-locale';
 
-import { useMemo } from 'react';
-import { useRouter } from 'next/navigation';
-
-import { seedContent } from '@/src/content/seed';
-import {
-  AssessmentProvider,
-  FollowUpScreen,
-  type AssessmentNavigator,
-} from '@/src/features/assessment/assessment-provider';
-import { readLocale } from '@/src/lib/i18n';
-
-export default function FollowUpPage() {
-  const router = useRouter();
-  const navigator = useMemo<AssessmentNavigator>(() => ({
-    push: (path) => router.push(path),
-    replace: (path) => router.replace(path),
-  }), [router]);
-
-  return (
-    <AssessmentProvider
-      content={seedContent}
-      navigator={navigator}
-      initialLocale={readLocale()}
-      createSessionOnMount={false}
-    >
-      <FollowUpScreen />
-    </AssessmentProvider>
-  );
+export default async function FollowUpPage() {
+  return <AssessmentRoute view="follow-up" initialLocale={await readRequestLocale()} />;
 }
