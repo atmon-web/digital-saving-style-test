@@ -83,6 +83,7 @@ describe('result page', () => {
     );
 
     const profileImage = await screen.findByRole('img', { name: /云端图书馆长/ });
+    expect(profileImage).toHaveAttribute('src', '/images/profiles/optimized/6.webp');
     expect(profileImage).toHaveStyle({ objectFit: 'contain' });
     expect(profileImage).toHaveAttribute('loading', 'eager');
     expect(screen.getByRole('heading', { name: '云端图书馆长' })).toBeInTheDocument();
@@ -104,6 +105,7 @@ describe('result page', () => {
     expect(screen.getByText('你也有一点像……')).toBeInTheDocument();
     expect(screen.getByText('知识花园主')).toBeInTheDocument();
     const neighbourImage = screen.getByRole('img', { name: /知识花园主/ });
+    expect(neighbourImage).toHaveAttribute('src', '/images/profiles/optimized/14.webp');
     expect(neighbourImage).toHaveAttribute('loading', 'lazy');
 
     const shareCard = document.querySelector<HTMLElement>('[data-result-code="ABAB"]');
@@ -111,6 +113,11 @@ describe('result page', () => {
     expect(shareCard).toHaveTextContent('云端图书馆长');
     expect(shareCard).toHaveTextContent('49%');
     expect(shareCard).toHaveTextContent('这是一份关于数字习惯的轻松探索，不是医学或心理诊断。');
+
+    fireEvent.error(profileImage);
+    fireEvent.error(neighbourImage);
+    expect(profileImage).toHaveAttribute('src', '/images/profiles/original/6.png');
+    expect(neighbourImage).toHaveAttribute('src', '/images/profiles/original/14.png');
 
     fireEvent.error(profileImage);
     fireEvent.error(neighbourImage);

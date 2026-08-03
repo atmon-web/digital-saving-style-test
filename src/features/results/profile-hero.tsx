@@ -12,6 +12,7 @@ export interface ProfileHeroProps {
 }
 
 export function ProfileHero({ profile, locale }: ProfileHeroProps) {
+  const [usingOriginal, setUsingOriginal] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const name = resolveText(profile.name, locale);
   const otherName = resolveText(profile.name, locale === 'zh-CN' ? 'en-GB' : 'zh-CN');
@@ -27,14 +28,16 @@ export function ProfileHero({ profile, locale }: ProfileHeroProps) {
           </div>
         </IllustrationFrame>
       ) : (
-        // Original artwork is intentionally used until the image-optimisation task lands.
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={profile.image.original}
+          src={usingOriginal ? profile.image.original : profile.image.optimized}
           alt={alt}
           loading="eager"
           fetchPriority="high"
-          onError={() => setImageFailed(true)}
+          onError={() => {
+            if (usingOriginal) setImageFailed(true);
+            else setUsingOriginal(true);
+          }}
           className="mx-auto aspect-square w-full max-w-xl rounded-[var(--radius-lg)] border-2 border-[var(--ink)] bg-[var(--surface)] shadow-[8px_8px_0_var(--ink)]"
           style={{ objectFit: 'contain' }}
         />

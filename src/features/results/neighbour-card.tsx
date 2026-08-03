@@ -12,6 +12,7 @@ export interface NeighbourCardProps {
 }
 
 export function NeighbourCard({ profile, locale }: NeighbourCardProps) {
+  const [usingOriginal, setUsingOriginal] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const name = resolveText(profile.name, locale);
   const alt = resolveText(profile.image.alt, locale);
@@ -28,10 +29,13 @@ export function NeighbourCard({ profile, locale }: NeighbourCardProps) {
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={profile.image.original}
+          src={usingOriginal ? profile.image.original : profile.image.optimized}
           alt={alt}
           loading="lazy"
-          onError={() => setImageFailed(true)}
+          onError={() => {
+            if (usingOriginal) setImageFailed(true);
+            else setUsingOriginal(true);
+          }}
           className="aspect-square w-full rounded-[var(--radius-md)] border-2 border-[var(--ink)] bg-[var(--surface)]"
           style={{ objectFit: 'contain' }}
         />
