@@ -41,11 +41,11 @@ export function NeighbourCard({ profile, locale }: NeighbourCardProps) {
         />
       )}
       <div className="self-center space-y-2">
-        <p className="font-black uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+        <p className="font-black uppercase tracking-[0.14em] text-[var(--ink)]">
           {locale === 'zh-CN' ? '你也有一点像……' : 'You are also a little like…'}
         </p>
         <h2 className="text-3xl font-black">{name}</h2>
-        <p className="font-semibold text-[var(--ink-muted)]">
+        <p className="font-semibold text-[var(--ink)]">
           {resolveText(profile.tagline, locale)}
         </p>
       </div>

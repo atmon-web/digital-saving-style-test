@@ -412,7 +412,7 @@ export function AssessmentQuestionScreen() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-7 px-5 py-6 sm:px-8 sm:py-10">
+    <main className="mx-auto flex w-full max-w-[760px] flex-1 flex-col gap-7 px-5 py-6 sm:px-8 sm:py-10">
       <div className="flex items-center justify-between gap-4">
         <LeaveAssessmentLink
           locale={locale}
