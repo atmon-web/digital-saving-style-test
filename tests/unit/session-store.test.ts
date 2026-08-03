@@ -176,6 +176,32 @@ describe('resilient session storage', () => {
     });
   });
 
+  it('archives the newest persisted revision when memory is stale', () => {
+    const storage = new MemoryStorage();
+    const store = createSessionStore({
+      storage,
+      now: () => 1_786_320_000_001,
+      broadcastChannelFactory: null,
+    });
+    const localOld = { ...currentSession, testVersion: 'v0' };
+    const persistedOld = { ...localOld, answers: { q2: 5 as const }, revision: 5 };
+    store.write(localOld);
+    storage.setItem(SESSION_KEY, JSON.stringify(persistedOld));
+
+    store.write({
+      ...currentSession,
+      id: 'session-2',
+      testVersion: 'v1',
+      answers: {},
+      followUpAnswers: {},
+      currentIndex: 0,
+      revision: 0,
+    });
+
+    expect(JSON.parse(storage.getItem('digital-saving-style/session/archive/1786320000001')!))
+      .toEqual(persistedOld);
+  });
+
   it('switches to memory mode when a persistent write fails', () => {
     const storage = new MemoryStorage();
     vi.spyOn(storage, 'setItem').mockImplementation(() => {
@@ -228,6 +254,109 @@ describe('resilient session storage', () => {
     expect(JSON.parse(storage.getItem(SESSION_KEY)!)).toEqual(incoming);
   });
 
+  it('allows a new session id even when the previous session has a newer persisted revision', () => {
+    const storage = new MemoryStorage();
+    const store = createSessionStore({ storage, broadcastChannelFactory: null });
+    store.write(currentSession);
+    const { result } = renderHook(() => useAssessmentSession(store, {
+      createId: () => 'session-2',
+      now: () => new Date('2026-08-03T13:00:00.000Z'),
+    }));
+    storage.setItem(SESSION_KEY, JSON.stringify({ ...currentSession, revision: 5 }));
+
+    act(() => result.current.createNew({
+      testVersion: 'v1',
+      questionOrder: ['q1'],
+      locale: 'en-GB',
+    }));
+
+    expect(result.current.session).toEqual({
+      id: 'session-2',
+      testVersion: 'v1',
+      questionOrder: ['q1'],
+      answers: {},
+      followUpAnswers: {},
+      currentIndex: 0,
+      locale: 'en-GB',
+      revision: 0,
+      updatedAt: '2026-08-03T13:00:00.000Z',
+    });
+    expect(JSON.parse(storage.getItem(SESSION_KEY)!)).toEqual(result.current.session);
+    expect(document.cookie).toContain(`${LOCALE_COOKIE}=en-GB`);
+  });
+
+  it('keeps a newly signalled higher conflict when accepting an older conflict', () => {
+    const storage = new MemoryStorage();
+    let channel: SessionBroadcastChannel | null = null;
+    const store = createSessionStore({
+      storage,
+      broadcastChannelFactory: () => {
+        channel = { onmessage: null, postMessage: vi.fn(), close: vi.fn() };
+        return channel;
+      },
+    });
+    store.write(currentSession);
+    const { result } = renderHook(() => useAssessmentSession(store));
+    const revisionFive = { ...currentSession, answers: { q2: 5 as const }, revision: 5 };
+    const revisionSix = { ...revisionFive, followUpAnswers: { collection: 'B' as const }, revision: 6 };
+    act(() => channel?.onmessage?.({ data: revisionFive } as MessageEvent));
+    expect(result.current.conflict).toEqual(revisionFive);
+    storage.setItem(SESSION_KEY, JSON.stringify(revisionSix));
+
+    act(() => result.current.acceptConflict());
+
+    expect(result.current.conflict).toEqual(revisionSix);
+    expect(result.current.session).toEqual(currentSession);
+    expect(JSON.parse(storage.getItem(SESSION_KEY)!)).toEqual(revisionSix);
+  });
+
+  it('opens a channel only while subscribers are active', () => {
+    const storage = new MemoryStorage();
+    const channels: SessionBroadcastChannel[] = [];
+    const store = createSessionStore({
+      storage,
+      broadcastChannelFactory: () => {
+        const created = { onmessage: null, postMessage: vi.fn(), close: vi.fn() };
+        channels.push(created);
+        return created;
+      },
+    });
+
+    expect(channels).toHaveLength(0);
+    const unsubscribe = store.subscribe(vi.fn());
+    expect(channels).toHaveLength(1);
+    expect(channels[0].onmessage).toEqual(expect.any(Function));
+
+    unsubscribe();
+    expect(channels[0].onmessage).toBeNull();
+    expect(channels[0].close).toHaveBeenCalledOnce();
+
+    const unsubscribeAgain = store.subscribe(vi.fn());
+    expect(channels).toHaveLength(2);
+    unsubscribeAgain();
+    expect(channels[1].close).toHaveBeenCalledOnce();
+  });
+
+  it('broadcasts a write through a short-lived channel when there are no subscribers', () => {
+    const storage = new MemoryStorage();
+    const channels: SessionBroadcastChannel[] = [];
+    const store = createSessionStore({
+      storage,
+      broadcastChannelFactory: () => {
+        const created = { onmessage: null, postMessage: vi.fn(), close: vi.fn() };
+        channels.push(created);
+        return created;
+      },
+    });
+
+    store.write(currentSession);
+
+    expect(channels).toHaveLength(1);
+    expect(channels[0].postMessage).toHaveBeenCalledWith(currentSession);
+    expect(channels[0].onmessage).toBeNull();
+    expect(channels[0].close).toHaveBeenCalledOnce();
+  });
+
   it('prefers BroadcastChannel and reports a conflict to the hook', () => {
     const storage = new MemoryStorage();
     let channelName = '';
@@ -243,6 +372,7 @@ describe('resilient session storage', () => {
     });
     store.write(currentSession);
     const { result } = renderHook(() => useAssessmentSession(store));
+    store.write(currentSession);
     const incoming = { ...currentSession, revision: 6 };
 
     act(() => channel?.onmessage?.({ data: incoming } as MessageEvent));

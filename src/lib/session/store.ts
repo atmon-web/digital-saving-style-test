@@ -71,11 +71,47 @@ export function createSessionStore(options: CreateSessionStoreOptions = {}): Ses
   let storageListenerAttached = false;
   let channel: SessionBroadcastChannel | null = null;
 
-  if (broadcastChannelFactory) {
+  function closeChannel(target: SessionBroadcastChannel): void {
+    target.onmessage = null;
     try {
-      channel = broadcastChannelFactory(SESSION_BROADCAST_CHANNEL);
+      target.close();
     } catch {
+      // Channel cleanup is best-effort and must not affect the local session.
+    }
+  }
+
+  function openChannel(): void {
+    if (!broadcastChannelFactory || channel) return;
+    let created: SessionBroadcastChannel | null = null;
+    try {
+      created = broadcastChannelFactory(SESSION_BROADCAST_CHANNEL);
+      created.onmessage = (event) => notifyIfConflict(event.data);
+      channel = created;
+    } catch {
+      if (created) closeChannel(created);
       channel = null;
+    }
+  }
+
+  function broadcast(session: AssessmentSession): void {
+    if (channel) {
+      try {
+        channel.postMessage(session);
+      } catch {
+        // Cross-tab delivery is best-effort; the in-memory session remains usable.
+      }
+      return;
+    }
+    if (!broadcastChannelFactory) return;
+
+    let sender: SessionBroadcastChannel | null = null;
+    try {
+      sender = broadcastChannelFactory(SESSION_BROADCAST_CHANNEL);
+      sender.postMessage(session);
+    } catch {
+      // Persistent storage remains the fallback transport.
+    } finally {
+      if (sender) closeChannel(sender);
     }
   }
 
@@ -121,10 +157,6 @@ export function createSessionStore(options: CreateSessionStoreOptions = {}): Ses
     if (incoming) notifyIfConflict(incoming);
   };
 
-  if (channel) {
-    channel.onmessage = (event) => notifyIfConflict(event.data);
-  }
-
   function write(session: AssessmentSession): AssessmentSession {
     const validated = assessmentSessionSchema.parse(session);
     const previous = memorySession ?? readPersistentSession();
@@ -134,6 +166,7 @@ export function createSessionStore(options: CreateSessionStoreOptions = {}): Ses
       previous
       && persisted
       && persisted.id === previous.id
+      && validated.id === previous.id
       && persisted.revision > previous.revision
     ) {
       notifyIfConflict(persisted);
@@ -150,8 +183,9 @@ export function createSessionStore(options: CreateSessionStoreOptions = {}): Ses
 
     if (storage && persistent) {
       try {
-        if (previous && previous.testVersion !== validated.testVersion) {
-          storage.setItem(`${SESSION_ARCHIVE_PREFIX}${now()}`, JSON.stringify(previous));
+        const archiveCandidate = persisted ?? previous;
+        if (archiveCandidate && archiveCandidate.testVersion !== validated.testVersion) {
+          storage.setItem(`${SESSION_ARCHIVE_PREFIX}${now()}`, JSON.stringify(archiveCandidate));
         }
         storage.setItem(SESSION_STORAGE_KEY, JSON.stringify(validated));
       } catch {
@@ -159,11 +193,7 @@ export function createSessionStore(options: CreateSessionStoreOptions = {}): Ses
       }
     }
 
-    try {
-      channel?.postMessage(validated);
-    } catch {
-      // Cross-tab delivery is best-effort; the in-memory session remains usable.
-    }
+    broadcast(validated);
 
     return validated;
   }
@@ -182,6 +212,7 @@ export function createSessionStore(options: CreateSessionStoreOptions = {}): Ses
 
   function subscribe(listener: (incoming: AssessmentSession) => void): () => void {
     listeners.add(listener);
+    openChannel();
     if (!channel && eventTarget && !storageListenerAttached) {
       eventTarget.addEventListener('storage', handleStorage);
       storageListenerAttached = true;
@@ -189,9 +220,16 @@ export function createSessionStore(options: CreateSessionStoreOptions = {}): Ses
 
     return () => {
       listeners.delete(listener);
-      if (!channel && eventTarget && storageListenerAttached && listeners.size === 0) {
-        eventTarget.removeEventListener('storage', handleStorage);
-        storageListenerAttached = false;
+      if (listeners.size === 0) {
+        if (channel) {
+          const activeChannel = channel;
+          channel = null;
+          closeChannel(activeChannel);
+        }
+        if (eventTarget && storageListenerAttached) {
+          eventTarget.removeEventListener('storage', handleStorage);
+          storageListenerAttached = false;
+        }
       }
     };
   }

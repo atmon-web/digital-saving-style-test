@@ -109,7 +109,13 @@ export function useAssessmentSession(
   const acceptConflict = useCallback(() => {
     if (!conflict) return null;
     const accepted = persist(conflict);
-    setConflict(null);
+    setConflict((current) => (
+      current
+      && current.id === accepted.id
+      && current.revision > accepted.revision
+        ? current
+        : null
+    ));
     return accepted;
   }, [conflict, persist]);
 
