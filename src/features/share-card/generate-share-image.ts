@@ -17,7 +17,10 @@ export interface ShareImageAdapters {
   toBlob?: ShareImageRenderer;
   navigator?: FileShareNavigator | null;
   downloadFile?: (file: File) => void | Promise<void>;
+  delivery?: ShareImageDelivery;
 }
+
+export type ShareImageDelivery = 'auto' | 'download';
 
 export type ShareImageResult = {
   ok: true;
@@ -26,6 +29,7 @@ export type ShareImageResult = {
 } | {
   ok: false;
   retryable: true;
+  failure: 'generation' | 'share' | 'download';
   errorMessage: string;
   file?: File;
 };
@@ -74,7 +78,12 @@ export async function generateShareImage(
 ): Promise<ShareImageResult> {
   const code = resultCodeSchema.safeParse(element.dataset.resultCode);
   if (!code.success) {
-    return { ok: false, retryable: true, errorMessage: generationError(locale) };
+    return {
+      ok: false,
+      retryable: true,
+      failure: 'generation',
+      errorMessage: generationError(locale),
+    };
   }
 
   const toBlob = adapters.toBlob ?? renderToBlob;
@@ -82,10 +91,20 @@ export async function generateShareImage(
   try {
     blob = await toBlob(element, { width: 1080, height: 1350, pixelRatio: 1 });
   } catch {
-    return { ok: false, retryable: true, errorMessage: generationError(locale) };
+    return {
+      ok: false,
+      retryable: true,
+      failure: 'generation',
+      errorMessage: generationError(locale),
+    };
   }
   if (!blob) {
-    return { ok: false, retryable: true, errorMessage: generationError(locale) };
+    return {
+      ok: false,
+      retryable: true,
+      failure: 'generation',
+      errorMessage: generationError(locale),
+    };
   }
 
   const file = new File(
@@ -98,7 +117,7 @@ export async function generateShareImage(
     : adapters.navigator;
   const shareData: ShareData = { files: [file] };
   let supportsFileSharing = false;
-  if (shareNavigator?.share && shareNavigator.canShare) {
+  if (adapters.delivery !== 'download' && shareNavigator?.share && shareNavigator.canShare) {
     try {
       supportsFileSharing = shareNavigator.canShare(shareData);
     } catch {
@@ -111,7 +130,13 @@ export async function generateShareImage(
       await shareNavigator!.share!(shareData);
       return { ok: true, method: 'share', file };
     } catch {
-      return { ok: false, retryable: true, errorMessage: shareError(locale), file };
+      return {
+        ok: false,
+        retryable: true,
+        failure: 'share',
+        errorMessage: shareError(locale),
+        file,
+      };
     }
   }
 
@@ -119,6 +144,12 @@ export async function generateShareImage(
     await (adapters.downloadFile ?? downloadInBrowser)(file);
     return { ok: true, method: 'download', file };
   } catch {
-    return { ok: false, retryable: true, errorMessage: downloadError(locale), file };
+    return {
+      ok: false,
+      retryable: true,
+      failure: 'download',
+      errorMessage: downloadError(locale),
+      file,
+    };
   }
 }

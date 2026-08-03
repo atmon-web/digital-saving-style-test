@@ -2,14 +2,26 @@
 
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
+import { z } from 'zod';
 
 import { CalmButton } from '@/src/components/ui/calm-button';
 import { LanguageSwitch } from '@/src/components/ui/language-switch';
-import { profiles } from '@/src/content/seed';
-import { resultCodeSchema, type Dimension, type Locale, type ResultCode } from '@/src/domain/types';
-import { getNeighbourCode, type TestResult } from '@/src/domain/scoring';
+import { profiles, settings } from '@/src/content/seed';
+import {
+  localeSchema,
+  resultCodeSchema,
+  sideSchema,
+  type Dimension,
+  type Locale,
+  type ResultCode,
+} from '@/src/domain/types';
+import { generateResultCode, getNeighbourCode, type TestResult } from '@/src/domain/scoring';
 import { RESULT_SNAPSHOT_STORAGE_KEY } from '@/src/features/assessment/assessment-provider';
-import { generateShareImage, type ShareImageResult } from '@/src/features/share-card/generate-share-image';
+import {
+  generateShareImage,
+  type ShareImageDelivery,
+  type ShareImageResult,
+} from '@/src/features/share-card/generate-share-image';
 import { ShareCard } from '@/src/features/share-card/share-card';
 import { writeLocale } from '@/src/lib/i18n';
 
@@ -24,46 +36,53 @@ const DIMENSIONS = [
   'revisiting',
 ] as const satisfies readonly Dimension[];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
+const resolvedDimensionSchema = z.object({
+  average: z.number().finite().min(1).max(5),
+  side: sideSchema,
+  percentage: z.number().finite().min(0).max(100),
+  usedFollowUp: z.boolean(),
+}).strict();
+
+const resultSnapshotSchema = z.object({
+  sessionId: z.string().trim().min(1),
+  testVersion: z.string().trim().min(1),
+  locale: localeSchema,
+  result: z.object({
+    code: resultCodeSchema,
+    neighbourCode: resultCodeSchema,
+    dimensions: z.object({
+      collection: resolvedDimensionSchema,
+      organization: resolvedDimensionSchema,
+      retention: resolvedDimensionSchema,
+      revisiting: resolvedDimensionSchema,
+    }).strict(),
+  }).strict(),
+  createdAt: z.string().datetime(),
+}).strict();
 
 function parseLocalResult(raw: string | null, resultCode: ResultCode): TestResult | null {
   if (!raw) return null;
   try {
-    const snapshot: unknown = JSON.parse(raw);
-    if (!isRecord(snapshot) || typeof snapshot.sessionId !== 'string') return null;
-    if (!isRecord(snapshot.result) || snapshot.result.code !== resultCode) return null;
-    if (!isRecord(snapshot.result.dimensions)) return null;
-
-    const dimensions = {} as TestResult['dimensions'];
-    for (const dimension of DIMENSIONS) {
-      const value = snapshot.result.dimensions[dimension];
-      if (
-        !isRecord(value)
-        || typeof value.average !== 'number'
-        || !Number.isFinite(value.average)
-        || (value.side !== 'A' && value.side !== 'B')
-        || typeof value.percentage !== 'number'
-        || !Number.isFinite(value.percentage)
-        || value.percentage < 0
-        || value.percentage > 100
-        || typeof value.usedFollowUp !== 'boolean'
-      ) return null;
-      dimensions[dimension] = {
-        average: value.average,
-        side: value.side,
-        percentage: value.percentage,
-        usedFollowUp: value.usedFollowUp,
-      };
+    const parsed = resultSnapshotSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success) return null;
+    const snapshot = parsed.data;
+    if (snapshot.testVersion !== settings.testVersion || snapshot.result.code !== resultCode) {
+      return null;
     }
+    const dimensions = snapshot.result.dimensions;
+    const generatedCode = generateResultCode(Object.fromEntries(DIMENSIONS.map(
+      (dimension) => [dimension, dimensions[dimension].side],
+    )) as Record<Dimension, 'A' | 'B'>);
+    if (generatedCode !== snapshot.result.code) return null;
 
     const percentages = Object.fromEntries(DIMENSIONS.map(
       (dimension) => [dimension, dimensions[dimension].percentage],
     )) as Record<Dimension, number>;
+    const neighbourCode = getNeighbourCode(resultCode, percentages);
+    if (snapshot.result.neighbourCode !== neighbourCode) return null;
     return {
       code: resultCode,
-      neighbourCode: getNeighbourCode(resultCode, percentages),
+      neighbourCode,
       dimensions,
     };
   } catch {
@@ -212,16 +231,17 @@ function ValidResultPage({
     )) as Record<Dimension, number>
     : null;
 
-  async function createShareImage(): Promise<void> {
+  async function createShareImage(delivery: ShareImageDelivery = 'auto'): Promise<void> {
     if (!shareCardRef.current || sharing) return;
     setSharing(true);
     setShareResult(null);
     try {
-      setShareResult(await shareImage(shareCardRef.current, locale));
+      setShareResult(await shareImage(shareCardRef.current, locale, { delivery }));
     } catch {
       setShareResult({
         ok: false,
         retryable: true,
+        failure: 'generation',
         errorMessage: locale === 'zh-CN'
           ? '结果图生成失败。请重试。'
           : 'The result image could not be created. Please try again.',
@@ -293,7 +313,7 @@ function ValidResultPage({
               ? '图片只在你的浏览器里生成；答案不会上传。'
               : 'The image is created only in your browser; your answers are not uploaded.'}
           </p>
-          <CalmButton onClick={createShareImage} disabled={sharing}>
+          <CalmButton onClick={() => createShareImage()} disabled={sharing}>
             {sharing
               ? (locale === 'zh-CN' ? '正在生成…' : 'Creating…')
               : (locale === 'zh-CN' ? '分享或下载结果图' : 'Share or download result image')}
@@ -308,9 +328,22 @@ function ValidResultPage({
           {shareResult && !shareResult.ok && (
             <div role="alert" className="space-y-3 rounded-[var(--radius-sm)] border-2 border-[var(--warning)] p-4">
               <p>{shareResult.errorMessage}</p>
-              <CalmButton variant="secondary" onClick={createShareImage} disabled={sharing}>
-                {locale === 'zh-CN' ? '重试' : 'Try again'}
-              </CalmButton>
+              <div className="flex flex-wrap justify-center gap-3">
+                <CalmButton
+                  variant="secondary"
+                  onClick={() => createShareImage(shareResult.failure === 'download' ? 'download' : 'auto')}
+                  disabled={sharing}
+                >
+                  {shareResult.failure === 'share'
+                    ? (locale === 'zh-CN' ? '重试分享' : 'Try sharing again')
+                    : (locale === 'zh-CN' ? '重试' : 'Try again')}
+                </CalmButton>
+                {shareResult.failure === 'share' && (
+                  <CalmButton onClick={() => createShareImage('download')} disabled={sharing}>
+                    {locale === 'zh-CN' ? '下载图片' : 'Download image'}
+                  </CalmButton>
+                )}
+              </div>
             </div>
           )}
           <div className="pointer-events-none fixed -left-[200vw] top-0" aria-hidden="true">

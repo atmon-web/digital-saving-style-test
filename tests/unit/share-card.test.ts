@@ -61,19 +61,33 @@ describe('share-card image generation', () => {
   it('returns a visible retryable error when native sharing is rejected', async () => {
     const toBlob = vi.fn().mockResolvedValue(new Blob(['local image'], { type: 'image/png' }));
     const share = vi.fn().mockRejectedValue(new Error('cancelled'));
+    const downloadFile = vi.fn();
 
     const result = await generateShareImage(shareElement(), 'zh-CN', {
       toBlob,
       navigator: { canShare: () => true, share },
-      downloadFile: vi.fn(),
+      downloadFile,
     });
 
     expect(result).toMatchObject({
       ok: false,
       retryable: true,
+      failure: 'share',
       errorMessage: '分享没有完成。你可以重试，或在此设备上下载图片。',
     });
     expect(result.file?.name).toBe('digital-saving-style-ABAB-zh-CN.png');
+    expect(downloadFile).not.toHaveBeenCalled();
+
+    const downloadResult = await generateShareImage(shareElement(), 'zh-CN', {
+      toBlob,
+      navigator: { canShare: () => true, share },
+      downloadFile,
+      delivery: 'download',
+    });
+
+    expect(downloadResult).toMatchObject({ ok: true, method: 'download' });
+    expect(downloadFile).toHaveBeenCalledWith(downloadResult.file);
+    expect(share).toHaveBeenCalledTimes(1);
   });
 
   it('returns a retryable error when local download is rejected', async () => {

@@ -35,9 +35,8 @@ class MemoryStorage implements Storage {
   }
 }
 
-function personalisedStorage(): Storage {
-  const storage = new MemoryStorage();
-  storage.setItem(RESULT_SNAPSHOT_STORAGE_KEY, JSON.stringify({
+function personalisedSnapshot() {
+  return {
     sessionId: 'session-1',
     testVersion: 'v1',
     locale: 'zh-CN',
@@ -52,7 +51,12 @@ function personalisedStorage(): Storage {
       },
     },
     createdAt: '2026-08-03T00:00:00.000Z',
-  }));
+  };
+}
+
+function personalisedStorage(snapshot = personalisedSnapshot()): Storage {
+  const storage = new MemoryStorage();
+  storage.setItem(RESULT_SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshot));
   return storage;
 }
 
@@ -163,13 +167,82 @@ describe('result page', () => {
     expect(screen.queryByRole('meter')).not.toBeInTheDocument();
   });
 
-  it('keeps a rejected share visible and retryable', async () => {
+  it.each([
+    ['blank session id', (snapshot: ReturnType<typeof personalisedSnapshot>) => {
+      snapshot.sessionId = '   ';
+    }],
+    ['invalid timestamp', (snapshot: ReturnType<typeof personalisedSnapshot>) => {
+      snapshot.createdAt = 'not-a-timestamp';
+    }],
+    ['invalid locale', (snapshot: ReturnType<typeof personalisedSnapshot>) => {
+      snapshot.locale = 'fr-FR';
+    }],
+  ])('uses the generic state for a malformed snapshot with %s', (_case, corrupt) => {
+    const snapshot = personalisedSnapshot();
+    corrupt(snapshot);
+
+    render(
+      <ResultPage
+        resultCode="ABAB"
+        initialLocale="zh-CN"
+        resultStorage={personalisedStorage(snapshot)}
+      />,
+    );
+
+    expect(screen.getByText('完成测试以查看你的具体位置')).toBeInTheDocument();
+    expect(screen.queryAllByRole('meter')).toHaveLength(0);
+  });
+
+  it('uses the generic state for a stale test-version snapshot', () => {
+    const snapshot = personalisedSnapshot();
+    snapshot.testVersion = 'v0';
+
+    render(
+      <ResultPage
+        resultCode="ABAB"
+        initialLocale="zh-CN"
+        resultStorage={personalisedStorage(snapshot)}
+      />,
+    );
+
+    expect(screen.getByText('完成测试以查看你的具体位置')).toBeInTheDocument();
+    expect(screen.queryAllByRole('meter')).toHaveLength(0);
+  });
+
+  it('uses the generic state when stored dimension sides do not encode the route code', () => {
+    const snapshot = personalisedSnapshot();
+    snapshot.result.dimensions.collection.side = 'B';
+
+    render(
+      <ResultPage
+        resultCode="ABAB"
+        initialLocale="zh-CN"
+        resultStorage={personalisedStorage(snapshot)}
+      />,
+    );
+
+    expect(screen.getByText('完成测试以查看你的具体位置')).toBeInTheDocument();
+    expect(screen.queryAllByRole('meter')).toHaveLength(0);
+  });
+
+  it('offers an explicit local download after native sharing is rejected', async () => {
     const user = userEvent.setup();
-    const shareImage = vi.fn().mockResolvedValue({
-      ok: false,
-      retryable: true,
-      errorMessage: '分享没有完成。你可以重试，或在此设备上下载图片。',
+    const file = new File(['image'], 'digital-saving-style-ABAB-zh-CN.png', {
+      type: 'image/png',
     });
+    const shareImage = vi.fn().mockImplementation(async (
+      _element: HTMLElement,
+      _locale: string,
+      options?: { delivery?: 'auto' | 'download' },
+    ) => options?.delivery === 'download'
+      ? { ok: true, method: 'download', file }
+      : {
+          ok: false,
+          retryable: true,
+          failure: 'share',
+          errorMessage: '分享没有完成。你可以重试，或在此设备上下载图片。',
+          file,
+        });
     render(
       <ResultPage
         resultCode="ABAB"
@@ -181,8 +254,11 @@ describe('result page', () => {
 
     await user.click(await screen.findByRole('button', { name: '分享或下载结果图' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('分享没有完成');
-    await user.click(screen.getByRole('button', { name: '重试' }));
+    expect(screen.getByRole('button', { name: '重试分享' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '下载图片' }));
     expect(shareImage).toHaveBeenCalledTimes(2);
+    expect(shareImage.mock.calls[1]?.[2]).toEqual({ delivery: 'download' });
+    expect(await screen.findByText('结果图已下载。')).toHaveAttribute('role', 'status');
   });
 
   it('restores the local result after hydration without changing the server markup early', async () => {
