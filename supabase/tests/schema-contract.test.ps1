@@ -1,0 +1,150 @@
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$repositoryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+$migration = Get-Content -LiteralPath (
+  Join-Path $repositoryRoot 'supabase\migrations\202608030001_initial_schema.sql'
+) -Raw -Encoding UTF8
+$policyTests = Get-Content -LiteralPath (
+  Join-Path $repositoryRoot 'supabase\tests\rls.test.sql'
+) -Raw -Encoding UTF8
+$seed = Get-Content -LiteralPath (
+  Join-Path $repositoryRoot 'supabase\seed.sql'
+) -Raw -Encoding UTF8
+
+$emptySearchPath = "set search_path = ''"
+$adminFunctionStart = $migration.IndexOf('create function public.is_admin()')
+$adminFunctionEnd = $migration.IndexOf(
+  'revoke all on function public.is_admin()',
+  $adminFunctionStart
+)
+$anonymousFunctionStart = $migration.IndexOf(
+  'create function public.submit_anonymous_result('
+)
+$anonymousFunctionEnd = $migration.IndexOf(
+  'revoke all on function public.submit_anonymous_result(',
+  $anonymousFunctionStart
+)
+
+if (
+  $adminFunctionStart -lt 0 -or
+  $adminFunctionEnd -lt 0 -or
+  $anonymousFunctionStart -lt 0 -or
+  $anonymousFunctionEnd -lt 0
+) {
+  throw 'Required security-definer functions are missing.'
+}
+
+$adminFunction = $migration.Substring(
+  $adminFunctionStart,
+  $adminFunctionEnd - $adminFunctionStart
+)
+$anonymousFunction = $migration.Substring(
+  $anonymousFunctionStart,
+  $anonymousFunctionEnd - $anonymousFunctionStart
+)
+
+$checks = [ordered]@{
+  'three enums' = (
+    [regex]::Matches(
+      $migration,
+      '(?im)^create type public\.(content_dimension|scoring_direction|content_status)'
+    ).Count -eq 3
+  )
+  'six typed tables' = (
+    [regex]::Matches(
+      $migration,
+      '(?im)^create table public\.(saving_profiles|questions|follow_up_questions|test_settings|anonymous_results|admin_profiles)'
+    ).Count -eq 6
+  )
+  'four published views' = (
+    [regex]::Matches($migration, '(?im)^create view public\.published_').Count -eq 4
+  )
+  'four current-public indexes' = (
+    [regex]::Matches(
+      $migration,
+      "(?im)^create unique index [\s\S]*?where status = 'published';"
+    ).Count -eq 4
+  )
+  'required constraints' = (
+    $migration.Contains("check (code ~ '^[AB]{4}$')") -and
+    $migration.Contains('check (a_threshold between 1 and 5)') -and
+    $migration.Contains('check (b_threshold between 1 and 5)') -and
+    $migration.Contains('check (a_threshold < b_threshold)') -and
+    $migration.Contains("check (default_language in ('zh-CN', 'en-GB'))") -and
+    $migration.Contains("check (language in ('zh-CN', 'en-GB'))")
+  )
+  'all public tables enable RLS' = (
+    [regex]::Matches(
+      $migration,
+      '(?im)^alter table public\.(saving_profiles|questions|follow_up_questions|test_settings|anonymous_results|admin_profiles) enable row level security;'
+    ).Count -eq 6
+  )
+  'admin helper checks active allowlist and pins path' = (
+    $adminFunction.Contains('security definer') -and
+    $adminFunction.Contains($emptySearchPath) -and
+    $adminFunction.Contains('public.admin_profiles') -and
+    $adminFunction.Contains('and active')
+  )
+  'anonymous RPC checks consent/version allowlist and pins path' = (
+    $anonymousFunction.Contains('security definer') -and
+    $anonymousFunction.Contains($emptySearchPath) -and
+    $anonymousFunction.Contains('if p_consent is distinct from true then') -and
+    $anonymousFunction.Contains('allow_anonymous_results')
+  )
+  'raw results have no anon grant or direct client writes' = (
+    -not ($migration -match '(?im)^grant .*anonymous_results.*\bto\s+anon\b') -and
+    -not ($migration -match '(?im)^grant (insert|update|all).*anonymous_results.*\bto\s+authenticated\b')
+  )
+  'raw result inserts are RPC-only even for service role' = (
+    $migration -match '(?im)^revoke insert, update on public\.anonymous_results from service_role;' -and
+    $migration -match '(?is)grant execute on function public\.submit_anonymous_result\(.*?\) to service_role;' -and
+    -not (
+      $migration -match '(?is)grant execute on function public\.submit_anonymous_result\(.*?\) to (anon|authenticated)'
+    )
+  )
+  'published views are the only anonymous content grants' = (
+    [regex]::Matches(
+      $migration,
+      '(?im)^grant select on public\.published_.* to anon, authenticated, service_role;'
+    ).Count -eq 4
+  )
+  'storage bucket is private and public reads are publication-bound' = (
+    $migration -match "(?is)values \(\s*'profile-images',\s*'profile-images',\s*false," -and
+    $migration -match '(?is)create policy profile_images_published_optimized_read.*?published_saving_profiles'
+  )
+  'storage writes validate admin MIME path and size' = (
+    $migration -match '(?is)create policy profile_images_admin_insert.*?public\.is_admin\(\).*?foldername.*?mimetype.*?10485760' -and
+    $migration -match '(?is)create policy profile_images_admin_update.*?public\.is_admin\(\).*?foldername.*?mimetype.*?10485760'
+  )
+  'pgTAP policy contract has exactly eight assertions' = (
+    $policyTests.Contains('select plan(8);') -and
+    [regex]::Matches(
+      $policyTests,
+      '(?im)^select (lives_ok|throws_ok|results_eq)\('
+    ).Count -eq 8
+  )
+  'typed seed generation is complete' = (
+    $seed.StartsWith('-- Generated from src/content/seed') -and
+    [regex]::Matches($seed, "(?m)^  '[AB]{4}', 'v1', 'published',").Count -eq 16 -and
+    [regex]::Matches($seed, "(?m)^  'q\d+', \d+,").Count -eq 24 -and
+    [regex]::Matches($seed, "(?m)^  'follow-up-").Count -eq 4 -and
+    [regex]::Matches($seed, "(?m)^  'default', 2\.79, 3\.21,").Count -eq 1
+  )
+}
+
+$failedChecks = @()
+foreach ($check in $checks.GetEnumerator()) {
+  if ($check.Value) {
+    Write-Output "PASS: $($check.Key)"
+  } else {
+    Write-Output "FAIL: $($check.Key)"
+    $failedChecks += $check.Key
+  }
+}
+
+if ($failedChecks.Count -gt 0) {
+  throw "Static schema contract failed: $($failedChecks -join ', ')"
+}
+
+Write-Output "STATIC CONTRACT: $($checks.Count)/$($checks.Count) passed"
