@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
-import { localeSchema, localizedTextSchema } from '@/src/domain/types';
+import { localeSchema } from '@/src/domain/types';
+
+const localizedText = (max: number) => z.object({
+  zhCN: z.string().trim().min(1).max(max),
+  enGB: z.string().trim().min(1).max(max),
+});
 
 const versionSchema = z.string().trim().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/);
 const optionalThreshold = z.number().min(1).max(5).optional();
@@ -13,10 +18,10 @@ const thresholdsSchema = z.object({
 );
 
 const settingsDraftSchema = z.object({
-  homeTitle: localizedTextSchema,
-  homeDescription: localizedTextSchema,
-  disclaimer: localizedTextSchema,
-  resultCardSiteName: localizedTextSchema,
+  homeTitle: localizedText(500),
+  homeDescription: localizedText(2000),
+  disclaimer: localizedText(1000),
+  resultCardSiteName: localizedText(200),
   lowerThreshold: z.number().min(1).max(5),
   upperThreshold: z.number().min(1).max(5),
   dynamicFollowUpEnabled: z.boolean(),

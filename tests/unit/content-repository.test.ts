@@ -198,6 +198,14 @@ describe('public content repository', () => {
       (rows[VIEW_NAMES.questions][1] as Record<string, unknown>).dimension = 'collection';
       return fakeClient(rows);
     }],
+    ['canonical question rules swapped while dimension counts remain valid', () => {
+      const rows = publishedRows();
+      const first = rows[VIEW_NAMES.questions][0] as Record<string, unknown>;
+      const second = rows[VIEW_NAMES.questions][1] as Record<string, unknown>;
+      [first.dimension, second.dimension] = [second.dimension, first.dimension];
+      [first.scoring_direction, second.scoring_direction] = [second.scoring_direction, first.scoring_direction];
+      return fakeClient(rows);
+    }],
   ])('falls back atomically on %s', async (_label, client) => {
     const result = await createContentRepository(client()).getBundle('zh-CN');
 

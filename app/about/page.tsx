@@ -1,6 +1,7 @@
 import { AboutRoute } from '@/src/features/assessment/assessment-routes';
-import { readRequestLocale } from '@/src/lib/i18n/request-locale';
+import { loadRequestContent } from '@/src/content/load-request-content';
 
 export default async function AboutPage() {
-  return <AboutRoute initialLocale={await readRequestLocale()} />;
+  const { locale } = await loadRequestContent();
+  return <AboutRoute initialLocale={locale} />;
 }

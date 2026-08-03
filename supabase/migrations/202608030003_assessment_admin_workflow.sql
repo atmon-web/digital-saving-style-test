@@ -286,13 +286,12 @@ begin
     raise exception using errcode = '23514', message = 'Scoring changes require acknowledgement and a new scoring version.';
   end if;
   if not scoring_changed and p_scoring_version <> current_settings.scoring_version then
-    raise exception using errcode = '23514', message = 'Unchanged scoring rules must retain the scoring version.';
+    raise exception using errcode = '23514', message = 'An unchanged scoring model must retain the published scoring version.';
   end if;
-  if (p_question_version <> current_settings.question_version or scoring_changed)
+  if (scoring_changed or p_question_version <> current_settings.question_version)
      and p_test_version = current_settings.test_version then
     raise exception using errcode = '23514', message = 'Question or scoring changes require a new test version.';
   end if;
-
   delete from public.test_settings where status = 'draft' and test_version = p_test_version;
   insert into public.test_settings (
     stable_key, home_title_zh_cn, home_title_en_gb, home_description_zh_cn,
@@ -358,6 +357,21 @@ begin
      or draft_settings.scoring_version <> p_scoring_version then
     raise exception using errcode = '23514', message = 'Publication versions do not match the settings draft.';
   end if;
+  if draft_settings.stable_key <> 'default'
+     or draft_settings.a_threshold not between 1 and 5
+     or draft_settings.b_threshold not between 1 and 5
+     or draft_settings.a_threshold >= draft_settings.b_threshold
+     or draft_settings.default_language not in ('zh-CN', 'en-GB')
+     or length(btrim(draft_settings.home_title_zh_cn)) not between 1 and 500
+     or length(btrim(draft_settings.home_title_en_gb)) not between 1 and 500
+     or length(btrim(draft_settings.home_description_zh_cn)) not between 1 and 2000
+     or length(btrim(draft_settings.home_description_en_gb)) not between 1 and 2000
+     or length(btrim(draft_settings.disclaimer_zh_cn)) not between 1 and 1000
+     or length(btrim(draft_settings.disclaimer_en_gb)) not between 1 and 1000
+     or length(btrim(draft_settings.result_card_site_name_zh_cn)) not between 1 and 200
+     or length(btrim(draft_settings.result_card_site_name_en_gb)) not between 1 and 200 then
+    raise exception using errcode = '23514', message = 'The publication settings draft is invalid.';
+  end if;
   scoring_changed := draft_settings.a_threshold is distinct from current_settings.a_threshold
     or draft_settings.b_threshold is distinct from current_settings.b_threshold
     or draft_settings.dynamic_follow_up_enabled is distinct from current_settings.dynamic_follow_up_enabled;
@@ -366,6 +380,13 @@ begin
     or p_scoring_version = current_settings.scoring_version
   ) then
     raise exception using errcode = '23514', message = 'Scoring changes require acknowledgement and a new scoring version.';
+  end if;
+  if not scoring_changed and p_scoring_version <> current_settings.scoring_version then
+    raise exception using errcode = '23514', message = 'An unchanged scoring model must retain the published scoring version.';
+  end if;
+  if (scoring_changed or p_question_version <> current_settings.question_version)
+     and p_test_version = current_settings.test_version then
+    raise exception using errcode = '23514', message = 'Question or scoring changes require a new test version.';
   end if;
   if draft_settings.dynamic_follow_up_enabled is false and exists (
     select 1 from pg_catalog.generate_series(6, 30) attainable(total)
@@ -376,46 +397,94 @@ begin
   end if;
 
   select count(*) into question_count from public.questions
-  where status = 'draft' and question_version = p_question_version;
-  if question_count = 0 and p_question_version = current_settings.question_version then
-    question_count := 24;
-  end if;
+  where question_version = p_question_version
+    and status = case when p_question_version = current_settings.question_version
+      then 'published'::public.content_status else 'draft'::public.content_status end;
   select count(*) into follow_up_count from public.follow_up_questions
-  where status = 'draft' and question_version = p_question_version;
-  if follow_up_count = 0 and p_question_version = current_settings.question_version then
-    follow_up_count := 4;
-  end if;
+  where question_version = p_question_version
+    and status = case when p_question_version = current_settings.question_version
+      then 'published'::public.content_status else 'draft'::public.content_status end;
   if question_count <> 24 or follow_up_count <> 4 then
     raise exception using errcode = '23514', message = 'Publication requires complete question and follow-up versions.';
+  end if;
+  if exists (
+    with expected(stable_key, display_order, dimension, scoring_direction) as (values
+      ('q1', 1, 'collection', 'reverse'), ('q2', 2, 'revisiting', 'forward'),
+      ('q3', 3, 'organization', 'reverse'), ('q4', 4, 'retention', 'forward'),
+      ('q5', 5, 'collection', 'forward'), ('q6', 6, 'revisiting', 'reverse'),
+      ('q7', 7, 'organization', 'forward'), ('q8', 8, 'retention', 'reverse'),
+      ('q9', 9, 'collection', 'reverse'), ('q10', 10, 'revisiting', 'forward'),
+      ('q11', 11, 'organization', 'reverse'), ('q12', 12, 'retention', 'forward'),
+      ('q13', 13, 'collection', 'forward'), ('q14', 14, 'revisiting', 'reverse'),
+      ('q15', 15, 'organization', 'forward'), ('q16', 16, 'retention', 'reverse'),
+      ('q17', 17, 'collection', 'reverse'), ('q18', 18, 'revisiting', 'forward'),
+      ('q19', 19, 'organization', 'reverse'), ('q20', 20, 'retention', 'forward'),
+      ('q21', 21, 'collection', 'forward'), ('q22', 22, 'revisiting', 'reverse'),
+      ('q23', 23, 'organization', 'forward'), ('q24', 24, 'retention', 'reverse')
+    ), target as (
+      select * from public.questions
+      where question_version = p_question_version
+        and status = case when p_question_version = current_settings.question_version
+          then 'published'::public.content_status else 'draft'::public.content_status end
+    )
+    select 1 from expected left join target using (stable_key)
+    where target.id is null
+       or target.display_order <> expected.display_order
+       or target.dimension::text <> expected.dimension
+       or target.scoring_direction::text <> expected.scoring_direction
+       or target.active is distinct from true
+       or length(btrim(target.text_zh_cn)) not between 1 and 1000
+       or length(btrim(target.text_en_gb)) not between 1 and 1000
+  ) then
+    raise exception using errcode = '23514', message = 'The publication question instrument is not canonical.';
+  end if;
+  if exists (
+    with expected(stable_key, dimension) as (values
+      ('follow-up-collection', 'collection'),
+      ('follow-up-organization', 'organization'),
+      ('follow-up-retention', 'retention'),
+      ('follow-up-revisiting', 'revisiting')
+    ), target as (
+      select * from public.follow_up_questions
+      where question_version = p_question_version
+        and status = case when p_question_version = current_settings.question_version
+          then 'published'::public.content_status else 'draft'::public.content_status end
+    )
+    select 1 from expected left join target using (stable_key)
+    where target.id is null
+       or target.dimension::text <> expected.dimension
+       or target.active is distinct from true
+       or length(btrim(target.prompt_zh_cn)) not between 1 and 1000
+       or length(btrim(target.prompt_en_gb)) not between 1 and 1000
+       or length(btrim(target.option_a_zh_cn)) not between 1 and 1000
+       or length(btrim(target.option_a_en_gb)) not between 1 and 1000
+       or length(btrim(target.option_b_zh_cn)) not between 1 and 1000
+       or length(btrim(target.option_b_en_gb)) not between 1 and 1000
+  ) then
+    raise exception using errcode = '23514', message = 'The publication follow-ups are not canonical.';
   end if;
 
   select count(*) into profile_count from public.saving_profiles
   where status = 'draft' and content_version = p_test_version;
-  if profile_count = 0 then
-    select count(*) into profile_count from public.saving_profiles where status = 'published';
-    if profile_count <> 16 then
-      raise exception using errcode = '23514', message = 'A complete profile set is required.';
-    end if;
-    insert into public.saving_profiles (
-      code, content_version, status, sort_order, name_zh_cn, name_en_gb,
-      tagline_zh_cn, tagline_en_gb, description_zh_cn, description_en_gb,
-      strengths_zh_cn, strengths_en_gb, challenges_zh_cn, challenges_en_gb,
-      advice_zh_cn, advice_en_gb, image_alt_zh_cn, image_alt_en_gb,
-      original_image_path, optimized_image_path
-    ) select code, p_test_version, 'draft', sort_order, name_zh_cn, name_en_gb,
-      tagline_zh_cn, tagline_en_gb, description_zh_cn, description_en_gb,
-      strengths_zh_cn, strengths_en_gb, challenges_zh_cn, challenges_en_gb,
-      advice_zh_cn, advice_en_gb, image_alt_zh_cn, image_alt_en_gb,
-      original_image_path, optimized_image_path
-    from public.saving_profiles where status = 'published';
-    profile_count := 16;
-  end if;
   if profile_count <> 16 or exists (
     select 1 from public.saving_profiles
     where status = 'draft' and content_version = p_test_version
     group by content_version having count(distinct code) <> 16 or count(distinct sort_order) <> 16
   ) then
     raise exception using errcode = '23514', message = 'The compatible profile version is incomplete.';
+  end if;
+  if exists (
+    with expected(code) as (values
+      ('AAAA'), ('AAAB'), ('AABA'), ('AABB'), ('ABAA'), ('ABAB'), ('ABBA'), ('ABBB'),
+      ('BAAA'), ('BAAB'), ('BABA'), ('BABB'), ('BBAA'), ('BBAB'), ('BBBA'), ('BBBB')
+    )
+    select 1 from expected left join public.saving_profiles profile
+      on profile.code = expected.code
+     and profile.status = 'draft'
+     and profile.content_version = p_test_version
+    where profile.id is null
+  ) then
+    raise exception using errcode = '23514', message = 'All sixteen canonical profiles are required.';
   end if;
 
   if p_question_version <> current_settings.question_version then

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-import { followUps, questions } from '@/src/content/seed';
+import { followUps, profiles, questions } from '@/src/content/seed';
 import {
   saveQuestionDraft,
   type QuestionActionDependencies,
@@ -83,11 +83,57 @@ function settingsForm(overrides: Record<string, string> = {}) {
 
 function dependencies() {
   const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
-  const client = { rpc };
+  const tables: Record<string, Record<string, unknown>[]> = {
+    test_settings: [
+      { id: 'settings-v1', status: 'published', test_version: 'test-v1', question_version: 'questions-v1', scoring_version: 'scoring-v1' },
+      { id: 'settings-v2', status: 'draft', test_version: 'test-v2', question_version: 'questions-v2', scoring_version: 'scoring-v1' },
+    ],
+    questions: questions.map((question) => ({
+      id: `question-${question.id}`,
+      stable_key: question.id,
+      display_order: question.order,
+      text_zh_cn: question.text.zhCN,
+      text_en_gb: question.text.enGB,
+      dimension: question.dimension,
+      scoring_direction: question.scoringDirection,
+      active: true,
+      question_version: 'questions-v2',
+      status: 'draft',
+    })),
+    follow_up_questions: followUps.map((followUp) => ({
+      id: `follow-up-${followUp.dimension}`,
+      stable_key: `follow-up-${followUp.dimension}`,
+      dimension: followUp.dimension,
+      prompt_zh_cn: followUp.prompt.zhCN,
+      prompt_en_gb: followUp.prompt.enGB,
+      option_a_zh_cn: followUp.optionA.zhCN,
+      option_a_en_gb: followUp.optionA.enGB,
+      option_b_zh_cn: followUp.optionB.zhCN,
+      option_b_en_gb: followUp.optionB.enGB,
+      active: true,
+      question_version: 'questions-v2',
+      status: 'draft',
+    })),
+    saving_profiles: profiles.map((profile) => ({
+      id: `profile-${profile.code}`,
+      code: profile.code,
+      sort_order: profile.sortOrder,
+      content_version: 'test-v2',
+      status: 'draft',
+    })),
+  };
+  const client = {
+    rpc,
+    from: (table: string) => ({
+      select: vi.fn().mockImplementation(async () => ({ data: tables[table], error: null })),
+    }),
+  };
   const authorize = vi.fn().mockResolvedValue({ userId: 'admin-1', email: 'admin@example.test' });
   const revalidate = vi.fn();
   return {
     rpc,
+    client,
+    tables,
     authorize,
     revalidate,
     question: {
@@ -143,6 +189,30 @@ describe('assessment administration validation', () => {
       questionVersion: 'questions-v2',
       questions: questions.map((question) => ({ ...question, version: 'questions-v2' })),
       followUps: followUps.slice(0, 3),
+    }).success).toBe(false);
+    expect(validateQuestionDraft({
+      questionVersion: 'questions-v2',
+      questions: questions.map((question) => ({ ...question, version: 'questions-v2' })),
+      followUps: [
+        ...followUps.map((followUp) => ({ ...followUp, version: 'questions-v2' })),
+        { ...followUps[0], active: false, version: 'questions-v2' },
+      ],
+    }).success).toBe(false);
+  });
+
+  it('matches database copy bounds before invoking an RPC', () => {
+    expect(validateQuestionDraft({
+      questionVersion: 'questions-v2',
+      questions: questions.map((question, index) => ({
+        ...question,
+        version: 'questions-v2',
+        text: index === 0 ? { ...question.text, enGB: 'x'.repeat(1_001) } : question.text,
+      })),
+      followUps: followUps.map((followUp) => ({ ...followUp, version: 'questions-v2' })),
+    }).success).toBe(false);
+    expect(validateSettingsDraft({
+      ...validSettings(),
+      homeTitle: { zhCN: '标题', enGB: 'x'.repeat(501) },
     }).success).toBe(false);
   });
 
@@ -271,5 +341,46 @@ describe('assessment administration actions', () => {
     });
     expect(deps.authorize).toHaveBeenCalledOnce();
     expect(deps.rpc).not.toHaveBeenCalled();
+  });
+
+  it('denies publication when the exact profile draft is incomplete', async () => {
+    const deps = dependencies();
+    deps.tables.saving_profiles.pop();
+
+    await expect(publishAssessmentVersion(null, settingsForm({
+      acknowledgeCompletePublication: 'true',
+    }), deps.settings)).resolves.toMatchObject({ status: 'invalid' });
+    expect(deps.rpc).not.toHaveBeenCalled();
+  });
+
+  it('reconciles a thrown RPC only when the exact captured draft ids are now published', async () => {
+    const deps = dependencies();
+    deps.rpc.mockImplementation(async () => {
+      for (const rows of Object.values(deps.tables)) {
+        for (const row of rows) row.status = row.status === 'draft' ? 'published' : 'archived';
+      }
+      throw new Error('connection lost after commit');
+    });
+
+    await expect(publishAssessmentVersion(null, settingsForm({
+      acknowledgeCompletePublication: 'true',
+    }), deps.settings)).resolves.toMatchObject({ status: 'success' });
+  });
+
+  it('keeps a thrown RPC outcome unknown when a different row was published', async () => {
+    const deps = dependencies();
+    deps.rpc.mockImplementation(async () => {
+      for (const rows of Object.values(deps.tables)) {
+        for (const row of rows) row.status = row.status === 'draft' ? 'published' : 'archived';
+      }
+      deps.tables.saving_profiles[0].id = 'replacement-profile-id';
+      throw new Error('connection lost after commit');
+    });
+
+    await expect(publishAssessmentVersion(null, settingsForm({
+      acknowledgeCompletePublication: 'true',
+    }), deps.settings)).resolves.toMatchObject({
+      status: 'error', message: expect.stringMatching(/unknown/i),
+    });
   });
 });

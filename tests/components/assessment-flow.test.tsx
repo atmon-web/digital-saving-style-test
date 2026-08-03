@@ -294,6 +294,23 @@ describe('hydration-safe local restoration', () => {
 });
 
 describe('core assessment answer flow', () => {
+  it('blocks a new direct test session during maintenance', async () => {
+    const store = storeWith();
+    const content = { ...seedContent, settings: { ...seedContent.settings, maintenanceMode: true } };
+    render(<FlowHarness content={content} providedStore={store}><AssessmentQuestionScreen /></FlowHarness>);
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/maintenance/i);
+    expect(store.read()).toBeNull();
+  });
+
+  it('allows an existing compatible session to resume during maintenance', async () => {
+    const content = { ...seedContent, settings: { ...seedContent.settings, maintenanceMode: true } };
+    const existing = session({ contentFingerprint: createContentFingerprint(content) });
+    render(<FlowHarness content={content} initialSession={existing}><AssessmentQuestionScreen /></FlowHarness>);
+
+    expect(await screen.findByText('1 / 24')).toBeInTheDocument();
+  });
+
   it('requires an answer, advances explicitly, and restores the answer after going back', async () => {
     const user = userEvent.setup();
     render(<FlowHarness><AssessmentQuestionScreen /></FlowHarness>);

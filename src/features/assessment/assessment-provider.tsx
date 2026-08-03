@@ -185,6 +185,7 @@ export function AssessmentProvider({
   useEffect(() => {
     if (!ready) return;
     if (session && !sessionIsCompatible) {
+      if (content.settings.maintenanceMode) return;
       createdOnMount.current = true;
       replaceSession();
       return;
@@ -193,7 +194,12 @@ export function AssessmentProvider({
       bindContentFingerprint(contentFingerprint);
       return;
     }
-    if (!createSessionOnMount || session || createdOnMount.current) return;
+    if (
+      content.settings.maintenanceMode
+      || !createSessionOnMount
+      || session
+      || createdOnMount.current
+    ) return;
     createdOnMount.current = true;
     createNewSession();
   }, [
@@ -202,6 +208,7 @@ export function AssessmentProvider({
     ready,
     bindContentFingerprint,
     contentFingerprint,
+    content.settings.maintenanceMode,
     replaceSession,
     session,
     sessionIsCompatible,
@@ -347,6 +354,7 @@ function SessionNotice() {
 
 export function AssessmentQuestionScreen() {
   const {
+    content,
     session,
     locale,
     navigator,
@@ -379,6 +387,18 @@ export function AssessmentQuestionScreen() {
     document.addEventListener('keydown', handleKeyboard);
     return () => document.removeEventListener('keydown', handleKeyboard);
   }, [currentQuestion?.id, nextQuestion, selectAnswer, selectedValue]);
+
+  if ((!session || !currentQuestion) && content.settings.maintenanceMode) {
+    return (
+      <main className="flex min-h-[70vh] items-center justify-center p-6">
+        <p role="status">
+          {locale === 'zh-CN'
+            ? '测试正在维护中，请稍后再试。 Assessment maintenance is in progress.'
+            : 'The assessment is under maintenance. Please try again later.'}
+        </p>
+      </main>
+    );
+  }
 
   if (!session || !currentQuestion) {
     return (

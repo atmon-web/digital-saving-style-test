@@ -5,6 +5,7 @@ import {
   resolveText,
   writeLocale,
 } from '@/src/lib/i18n';
+import { resolveRequestLocale } from '@/src/lib/i18n/request-locale';
 
 const LOCALE_COOKIE = 'digital-saving-style-locale';
 
@@ -29,6 +30,11 @@ describe('localised text resolution', () => {
 });
 
 describe('locale cookie', () => {
+  it('uses the published default locale only when the request cookie is absent or invalid', () => {
+    expect(resolveRequestLocale(undefined, 'en-GB')).toBe('en-GB');
+    expect(resolveRequestLocale('invalid', 'en-GB')).toBe('en-GB');
+    expect(resolveRequestLocale('zh-CN', 'en-GB')).toBe('zh-CN');
+  });
   beforeEach(() => {
     document.cookie = `${LOCALE_COOKIE}=; Max-Age=0; Path=/`;
   });

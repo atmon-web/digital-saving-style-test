@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { createContentFingerprint } from '@/src/content/fingerprint';
 import { seedContent } from '@/src/content/seed';
+import { QUESTION_RULES } from '@/src/content/seed/questions';
 import { RESULT_CODES } from '@/src/domain/profile-mapping';
 import {
   localeSchema,
@@ -161,6 +162,13 @@ function requireCompleteContent(content: SeedContent): SeedContent {
     || new Set(questionOrders).size !== 24
     || expectedQuestionIds.some((id) => !questionIds.includes(id as `q${number}`))
     || questionOrders.some((order) => order < 1 || order > 24)
+    || parsed.questions.some((question) => {
+      const rule = QUESTION_RULES[question.id];
+      return !rule
+        || question.order !== Number(question.id.slice(1))
+        || question.dimension !== rule[0]
+        || question.scoringDirection !== rule[1];
+    })
     || ['collection', 'organization', 'retention', 'revisiting'].some(
       (dimension) => dimensionCounts[dimension] !== 6,
     )

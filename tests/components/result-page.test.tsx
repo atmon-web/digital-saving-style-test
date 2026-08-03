@@ -101,6 +101,21 @@ describe('result page', () => {
       .toBeInTheDocument();
   });
 
+  it('uses the published result-card site name instead of hard-coded branding', () => {
+    const content = {
+      ...seedContent,
+      settings: {
+        ...seedContent.settings,
+        resultCardSiteName: { zhCN: '远程结果卡', enGB: 'Remote Result Card' },
+      },
+    };
+    const snapshot = personalisedSnapshot();
+    snapshot.contentFingerprint = createContentFingerprint(content);
+    render(<ResultPage content={content} resultCode="ABAB" initialLocale="en-GB" resultStorage={personalisedStorage(snapshot)} />);
+
+    expect(document.querySelector('[data-result-code="ABAB"]')).toHaveTextContent('Remote Result Card');
+  });
+
   it('shows the complete personalised profile and calculated neighbour', async () => {
     render(
       <ResultPage

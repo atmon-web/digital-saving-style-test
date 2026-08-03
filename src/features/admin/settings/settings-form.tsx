@@ -36,10 +36,12 @@ type CopyField = 'homeTitle' | 'homeDescription' | 'disclaimer' | 'resultCardSit
 
 export function SettingsForm({
   settings: initialSettings,
+  publishedSettings,
   saveAction = saveSettingsDraft,
   publishAction = publishAssessmentVersion,
 }: {
   settings: AdminSettings;
+  publishedSettings: AdminSettings;
   saveAction?: SettingsAction;
   publishAction?: SettingsAction;
 }) {
@@ -48,9 +50,9 @@ export function SettingsForm({
   const [acknowledged, setAcknowledged] = useState(false);
   const [pending, setPending] = useState<'save' | 'publish' | null>(null);
   const [state, setState] = useState<SettingsActionState | null>(null);
-  const scoringChanged = settings.lowerThreshold !== initialSettings.lowerThreshold
-    || settings.upperThreshold !== initialSettings.upperThreshold
-    || settings.dynamicFollowUpEnabled !== initialSettings.dynamicFollowUpEnabled;
+  const scoringChanged = settings.lowerThreshold !== publishedSettings.lowerThreshold
+    || settings.upperThreshold !== publishedSettings.upperThreshold
+    || settings.dynamicFollowUpEnabled !== publishedSettings.dynamicFollowUpEnabled;
   const dynamicUnsafe = !settings.dynamicFollowUpEnabled
     && Array.from({ length: 25 }, (_, index) => (index + 6) / 6)
       .some((average) => average > settings.lowerThreshold && average < settings.upperThreshold);
@@ -79,9 +81,9 @@ export function SettingsForm({
       resultCardSiteNameEnGB: settings.resultCardSiteName.enGB,
       lowerThreshold: String(settings.lowerThreshold),
       upperThreshold: String(settings.upperThreshold),
-      currentLowerThreshold: String(initialSettings.lowerThreshold),
-      currentUpperThreshold: String(initialSettings.upperThreshold),
-      currentDynamicFollowUpEnabled: String(initialSettings.dynamicFollowUpEnabled),
+      currentLowerThreshold: String(publishedSettings.lowerThreshold),
+      currentUpperThreshold: String(publishedSettings.upperThreshold),
+      currentDynamicFollowUpEnabled: String(publishedSettings.dynamicFollowUpEnabled),
       dynamicFollowUpEnabled: String(settings.dynamicFollowUpEnabled),
       anonymousCollectionEnabled: String(settings.anonymousCollectionEnabled),
       maintenanceMode: String(settings.maintenanceMode),
@@ -89,9 +91,9 @@ export function SettingsForm({
       testVersion: settings.testVersion,
       questionVersion: settings.questionVersion,
       scoringVersion: settings.scoringVersion,
-      currentScoringVersion: initialSettings.scoringVersion,
-      currentQuestionVersion: initialSettings.questionVersion,
-      currentTestVersion: initialSettings.testVersion,
+      currentScoringVersion: publishedSettings.scoringVersion,
+      currentQuestionVersion: publishedSettings.questionVersion,
+      currentTestVersion: publishedSettings.testVersion,
       acknowledgeScoringChange: String(acknowledged),
       acknowledgeCompletePublication: String(publish),
     };

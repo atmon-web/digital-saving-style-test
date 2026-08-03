@@ -1,8 +1,8 @@
 import { forwardRef } from 'react';
 
-import type { Dimension, Locale, SavingProfile } from '@/src/domain/types';
-import { resolveText } from '@/src/lib/i18n';
+import type { Dimension, Locale, LocalizedText, SavingProfile } from '@/src/domain/types';
 import { getDimensionCopy } from '@/src/features/results/dimension-scale';
+import { resolveText } from '@/src/lib/i18n';
 
 const DIMENSIONS = [
   'collection',
@@ -15,10 +15,11 @@ export interface ShareCardProps {
   profile: SavingProfile;
   locale: Locale;
   percentages: Record<Dimension, number>;
+  siteName: LocalizedText;
 }
 
 export const ShareCard = forwardRef<HTMLElement, ShareCardProps>(function ShareCard(
-  { profile, locale, percentages },
+  { profile, locale, percentages, siteName },
   ref,
 ) {
   return (
@@ -29,9 +30,7 @@ export const ShareCard = forwardRef<HTMLElement, ShareCardProps>(function ShareC
       style={{ width: 1080, height: 1350 }}
     >
       <header className="flex items-center justify-between border-b-4 border-[var(--ink)] pb-8">
-        <p className="text-3xl font-black">
-          {locale === 'zh-CN' ? '数字保存模式测试' : 'Digital Saving Style Test'}
-        </p>
+        <p className="text-3xl font-black">{resolveText(siteName, locale)}</p>
         <p className="text-2xl font-bold tracking-[0.2em]">{profile.code}</p>
       </header>
       <div className="flex flex-1 flex-col justify-center gap-12">

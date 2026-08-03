@@ -423,7 +423,13 @@ function ValidResultPage({
             </div>
           )}
           <div className="pointer-events-none fixed -left-[200vw] top-0" aria-hidden="true">
-            <ShareCard ref={shareCardRef} profile={profile} locale={locale} percentages={percentages} />
+            <ShareCard
+              ref={shareCardRef}
+              profile={profile}
+              locale={locale}
+              percentages={percentages}
+              siteName={content.settings.resultCardSiteName}
+            />
           </div>
         </section>
       )}

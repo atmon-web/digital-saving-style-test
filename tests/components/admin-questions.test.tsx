@@ -154,7 +154,7 @@ describe('administrator settings editor', () => {
   };
 
   it('previews bilingual homepage copy and requires the scoring comparability acknowledgement', () => {
-    render(<SettingsForm settings={settings} />);
+    render(<SettingsForm settings={settings} publishedSettings={settings} />);
 
     fireEvent.change(screen.getByLabelText('Lower threshold'), { target: { value: '2.7' } });
 
@@ -168,6 +168,15 @@ describe('administrator settings editor', () => {
       target: { value: 'A new title' },
     });
     expect(screen.getByRole('region', { name: 'Homepage preview' })).toHaveTextContent('A new title');
+  });
+
+  it('compares a reloaded settings draft with the published scoring baseline', () => {
+    const published = { ...settings, lowerThreshold: 2.79, scoringVersion: 'scoring-v1' };
+    const draft = { ...settings, lowerThreshold: 2.7, scoringVersion: 'scoring-v2' };
+    render(<SettingsForm settings={draft} publishedSettings={published} />);
+
+    expect(screen.getByText('评分规则变化可能影响不同版本结果的可比较性。')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Publish complete version' })).toBeDisabled();
   });
 });
 

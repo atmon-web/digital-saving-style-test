@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(24);
+select plan(34);
 
 insert into auth.users (id, aud, role)
 values
@@ -221,6 +221,135 @@ select results_eq(
   'profile publication audit attributes the authenticated administrator'
 );
 
+select lives_ok(
+  $$
+    select public.save_assessment_question_draft(
+      'v2',
+      (select jsonb_agg(jsonb_build_object(
+        'stable_key', stable_key, 'display_order', display_order,
+        'text_zh_cn', text_zh_cn, 'text_en_gb', text_en_gb,
+        'dimension', dimension, 'scoring_direction', scoring_direction, 'active', active
+      ) order by display_order) from public.questions where status = 'published'),
+      (select jsonb_agg(jsonb_build_object(
+        'stable_key', stable_key, 'dimension', dimension,
+        'prompt_zh_cn', prompt_zh_cn, 'prompt_en_gb', prompt_en_gb,
+        'option_a_zh_cn', option_a_zh_cn, 'option_a_en_gb', option_a_en_gb,
+        'option_b_zh_cn', option_b_zh_cn, 'option_b_en_gb', option_b_en_gb,
+        'active', active
+      ) order by stable_key) from public.follow_up_questions where status = 'published')
+    )
+  $$,
+  'assessment question RPC accepts a complete canonical draft'
+);
+
+select throws_ok(
+  $$
+    select public.save_assessment_question_draft(
+      'v2',
+      (select jsonb_agg(jsonb_build_object(
+        'stable_key', stable_key, 'display_order', display_order,
+        'text_zh_cn', text_zh_cn, 'text_en_gb', text_en_gb,
+        'dimension', dimension,
+        'scoring_direction', case when stable_key = 'q1' then 'forward' else scoring_direction::text end,
+        'active', active
+      ) order by display_order) from public.questions where status = 'published'),
+      (select jsonb_agg(jsonb_build_object(
+        'stable_key', stable_key, 'dimension', dimension,
+        'prompt_zh_cn', prompt_zh_cn, 'prompt_en_gb', prompt_en_gb,
+        'option_a_zh_cn', option_a_zh_cn, 'option_a_en_gb', option_a_en_gb,
+        'option_b_zh_cn', option_b_zh_cn, 'option_b_en_gb', option_b_en_gb,
+        'active', active
+      ) order by stable_key) from public.follow_up_questions where status = 'published')
+    )
+  $$,
+  '23514',
+  'The fixed q1 through q24 scoring instrument is invalid.',
+  'assessment question RPC rejects a non-canonical scoring map'
+);
+
+select results_eq(
+  $$ select scoring_direction::text from public.questions
+     where status = 'draft' and question_version = 'v2' and stable_key = 'q1' $$,
+  array['reverse']::text[],
+  'a rejected question replacement leaves the prior complete draft intact'
+);
+
+select lives_ok(
+  $$
+    select public.save_assessment_settings_draft(
+      'v2', 'v2', 'v1',
+      '标题', 'Title', '说明', 'Description', '声明', 'Disclaimer',
+      '结果卡', 'Result Card', 2.79, 3.21, true, true, false, 'en-GB', false
+    )
+  $$,
+  'assessment settings RPC accepts coherent version transitions'
+);
+
+reset role;
+update public.questions
+set scoring_direction = 'forward'
+where status = 'draft' and question_version = 'v2' and stable_key = 'q1';
+set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000002';
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-000000000002","role":"authenticated"}';
+set local role authenticated;
+
+select throws_ok(
+  $$ select public.publish_assessment_version('v2', 'v2', 'v1', false) $$,
+  '23514',
+  'The publication question instrument is not canonical.',
+  'publication independently rejects a malformed legacy question draft'
+);
+
+select results_eq(
+  $$ select test_version from public.published_test_settings $$,
+  array['v1']::text[],
+  'a rejected assessment publication leaves the prior public release intact'
+);
+
+reset role;
+update public.questions
+set scoring_direction = 'reverse'
+where status = 'draft' and question_version = 'v2' and stable_key = 'q1';
+set local request.jwt.claim.sub = '00000000-0000-4000-8000-000000000002';
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-000000000002","role":"authenticated"}';
+set local role authenticated;
+
+select throws_ok(
+  $$ select public.publish_assessment_version('v2', 'v2', 'v2', false) $$,
+  '23514',
+  'Publication versions do not match the settings draft.',
+  'publication rejects a version triple that differs from the locked settings draft'
+);
+
+select lives_ok(
+  $$ select public.publish_assessment_version('v2', 'v2', 'v1', false) $$,
+  'assessment publication atomically accepts complete canonical targets'
+);
+
+select results_eq(
+  $$
+    select test_version || ':' || question_version || ':' || scoring_version || ':' ||
+      (select count(*) from public.published_questions)::text || ':' ||
+      (select count(*) from public.published_follow_up_questions)::text || ':' ||
+      (select count(*) from public.published_saving_profiles)::text
+    from public.published_test_settings
+  $$,
+  array['v2:v2:v1:24:4:16']::text[],
+  'public views expose one coherent assessment release after publication'
+);
+
+select results_eq(
+  $$
+    select actor_user_id::text || ':' || action || ':' || content_version
+    from public.admin_content_audit
+    where action = 'assessment_version_published'
+    order by created_at desc
+    limit 1
+  $$,
+  array['00000000-0000-4000-8000-000000000002:assessment_version_published:v2']::text[],
+  'assessment publication audit attributes the authenticated administrator'
+);
+
 reset role;
 
 set local role service_role;
@@ -230,8 +359,8 @@ select lives_ok(
     select public.submit_anonymous_result(
       true,
       '00000000-0000-4000-8000-000000000010',
-      'v1',
-      'v1',
+      'v2',
+      'v2',
       'v1',
       'zh-CN',
       '{"q1":1}'::jsonb,
@@ -255,7 +384,7 @@ select throws_ok(
     select public.submit_anonymous_result(
       false,
       '00000000-0000-4000-8000-000000000011',
-      'v1', 'v1', 'v1', 'zh-CN',
+      'v2', 'v2', 'v1', 'zh-CN',
       '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, 'AAAA'
     )
   $$,
@@ -269,7 +398,7 @@ select throws_ok(
     select public.submit_anonymous_result(
       true,
       '00000000-0000-4000-8000-000000000012',
-      'unknown', 'v1', 'v1', 'zh-CN',
+      'unknown', 'v2', 'v1', 'zh-CN',
       '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, 'AAAA'
     )
   $$,
@@ -283,7 +412,7 @@ select throws_ok(
     select public.submit_anonymous_result(
       true,
       '00000000-0000-4000-8000-000000000013',
-      'v1', 'v1', 'v1', 'en-US',
+      'v2', 'v2', 'v1', 'en-US',
       '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, 'AAAA'
     )
   $$,
@@ -297,7 +426,7 @@ select throws_ok(
     select public.submit_anonymous_result(
       true,
       '00000000-0000-4000-8000-000000000014',
-      'v1', 'v1', 'v1', 'en-GB',
+      'v2', 'v2', 'v1', 'en-GB',
       '{}'::jsonb, '{}'::jsonb, '{}'::jsonb, 'ABCD'
     )
   $$,

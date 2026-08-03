@@ -26,6 +26,13 @@ const questionDraftSchema = z.object({
     });
   }
   for (const question of draft.questions) {
+    if (question.text.zhCN.length > 1000 || question.text.enGB.length > 1000) {
+      context.addIssue({
+        code: 'custom', path: ['questions'],
+        message: 'Question text cannot exceed 1000 characters.',
+      });
+      break;
+    }
     const fixedRule = QUESTION_RULES[question.id];
     if (
       !fixedRule
@@ -59,7 +66,8 @@ const questionDraftSchema = z.object({
   const activeFollowUps = draft.followUps.filter((followUp) => followUp.active);
   const activeDimensions = activeFollowUps.map((followUp) => followUp.dimension);
   if (
-    activeFollowUps.length !== DIMENSIONS.length
+    draft.followUps.length !== DIMENSIONS.length
+    || activeFollowUps.length !== DIMENSIONS.length
     || new Set(activeDimensions).size !== DIMENSIONS.length
     || DIMENSIONS.some((dimension) => !activeDimensions.includes(dimension))
   ) context.addIssue({
@@ -70,6 +78,16 @@ const questionDraftSchema = z.object({
     context.addIssue({
       code: 'custom', path: ['followUps'],
       message: 'Every follow-up must use the draft question version.',
+    });
+  }
+  if (draft.followUps.some((followUp) => [
+    followUp.prompt.zhCN, followUp.prompt.enGB,
+    followUp.optionA.zhCN, followUp.optionA.enGB,
+    followUp.optionB.zhCN, followUp.optionB.enGB,
+  ].some((text) => text.length > 1000))) {
+    context.addIssue({
+      code: 'custom', path: ['followUps'],
+      message: 'Follow-up text cannot exceed 1000 characters.',
     });
   }
 });
