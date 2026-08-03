@@ -12,7 +12,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "node scripts/run-playwright-e2e.mjs",
-    "test:e2e:ui": "node scripts/run-playwright-e2e.mjs --ui"
+    "test:e2e:ui": "node scripts/run-playwright-e2e.mjs --ui",
+    "test:e2e:supabase:setup": "node scripts/e2e/supabase-fixture.mjs setup",
+    "test:e2e:supabase:teardown": "node scripts/e2e/supabase-fixture.mjs teardown",
+    "test:e2e:live": "node scripts/run-live-supabase-e2e.mjs",
+    "test:supabase:rls": "supabase test db --local"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",

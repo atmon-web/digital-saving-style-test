@@ -1,5 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { expect, type Download, type Page } from '@playwright/test';
+import sharp from 'sharp';
 
 export const SESSION_STORAGE_KEY = 'digital-saving-style/session/v1';
 
@@ -102,4 +104,18 @@ export async function expectNoSeriousAxeViolations(page: Page): Promise<void> {
   expect(serious, serious.map((violation) => (
     `${violation.id}: ${violation.help}\n${violation.nodes.map((node) => node.target.join(' ')).join('\n')}`
   )).join('\n\n')).toEqual([]);
+}
+
+export async function expectCompletedShareCardPng(
+  download: Download,
+  expectedFilename: string,
+): Promise<void> {
+  expect(await download.failure()).toBeNull();
+  expect(download.suggestedFilename()).toBe(expectedFilename);
+  const downloadedPath = await download.path();
+  expect(downloadedPath).not.toBeNull();
+  const bytes = await readFile(downloadedPath!);
+  expect([...bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+  const metadata = await sharp(bytes).metadata();
+  expect(metadata).toMatchObject({ format: 'png', width: 1080, height: 1350 });
 }

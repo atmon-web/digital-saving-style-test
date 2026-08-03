@@ -92,6 +92,58 @@ These gates must run, together with the existing 34-assertion pgTAP suite, befor
 - `src/features/assessment/assessment-provider.tsx`
 - `src/features/results/neighbour-card.tsx`
 
+## Review fix round 1/5
+
+### Deterministic local Supabase gate
+
+- Added `supabase/config.toml`, using the checked-in migrations and `supabase/seed.sql` on every local reset.
+- Added a fail-closed fixture CLI. It accepts only `http://127.0.0.1:54321` and requires the exact `RESET_LOCAL_SUPABASE_E2E` confirmation before any reset or database mutation. Remote, linked, alternate-port and `localhost` targets are rejected.
+- Setup runs `supabase db reset --local`, creates deterministic confirmed admin and non-admin Auth users through the local service-role API, inserts only the admin into `admin_profiles` through the exact local project database container, enables anonymous collection in the local published setting, creates the complete 16-profile v1 draft through the real administrator RPC, and verifies both the draft count and published settings.
+- The fixture signs both users in through Supabase SSR and writes ignored, short-lived Playwright storage states to `.auth/`. It does not require or accept production credentials. The local service-role key remains process-local; generated auth states are deleted on teardown.
+- The live orchestrator runs `supabase test db --local` before Playwright, so all 34 pgTAP assertions gate the browser mutation flow. It then runs the administrator publication, authenticated non-admin denial and consented anonymous-submission cases, and finally resets the local database and removes generated states even when a browser assertion fails.
+- A partial fixture setup also removes generated states and attempts a second local reset before returning the original failure. The same approved environment is passed to every reset, status, database-container and pgTAP subprocess.
+
+### Browser boundary and assertion strengthening
+
+- Added a browser test for an authenticated user absent from `admin_profiles`. It remains on the protected route, sees only the generic `Access denied.` response, and never receives the profile grid or draft controls.
+- Set the administrator publication, non-admin authorization and anonymous-submission groups to zero retries, overriding the CI retry default for all stateful live cases.
+- The 360px action assertion now hit-tests the centre of the actual Next button, clicks it, and verifies progress advances to question 2.
+- Both locale flows now wait for download completion, read the downloaded bytes, verify the eight-byte PNG signature, and inspect exact 1080x1350 PNG metadata.
+- Replaced the machine-specific short Windows npm path in Playwright configuration with the portable `npm.cmd` command name.
+
+### TDD evidence
+
+1. RED: `node node_modules/vitest/vitest.mjs run tests/unit/live-supabase-e2e-fixture.test.ts` exited 1 with 4/4 failures because the guarded fixture CLI, local config and exact live commands did not exist.
+2. GREEN: after the minimum fixture implementation, the focused contract suite passed 4/4.
+3. A second RED added the pgTAP orchestration contract and failed 2/4 because the plan and command were absent.
+4. GREEN: the focused contract suite passed after the live runner and package command were wired to `supabase test db --local`; it now has five passing cases including subprocess-environment propagation.
+
+### Exact live command
+
+With the Supabase CLI and Docker installed:
+
+```powershell
+supabase start
+$env:E2E_MUTABLE_SUPABASE_URL = 'http://127.0.0.1:54321'
+$env:E2E_MUTATION_CONFIRM = 'RESET_LOCAL_SUPABASE_E2E'
+npm run test:e2e:live
+supabase stop
+```
+
+`npm run test:e2e:live` performs setup reset, fixture creation and verification, the 34-assertion pgTAP suite, all live browser gates, teardown reset, and generated-state removal. For inspection, `node scripts/e2e/supabase-fixture.mjs plan` prints the ordered mutation plan without contacting Supabase.
+
+### Fix-round verification
+
+- Fixture safety contract: 5/5 passed.
+- Playwright discovery: 16 tests across five files and two Chromium projects.
+- Runnable browser suite: 13 passed, 3 explicitly skipped live Supabase gates, 0 failed. The PNG signature/dimension and mobile hit-target/click assertions passed.
+- Unit and component suite: 28 files, 285/285 tests passed.
+- TypeScript: passed with no emitted files.
+- ESLint: passed with no reported warnings or errors.
+- Production build: Next.js 16.2.12 compiled, type-checked and generated all 15 routes.
+- Fixture fail-closed check: without confirmation it exited before invoking the CLI with `Refusing to reset Supabase`.
+- Live environment probe: the approved local plan printed successfully, then setup stopped at `spawn supabase ENOENT`; both Supabase CLI and Docker are absent, so no live gate is claimed as passed.
+
 ## Commit
 
 Implementation commit: `32f9be1` — `test: verify complete responsive assessment experience`

@@ -29,6 +29,15 @@ test('keeps the assessment usable at 360px and constrained at 1440px', async ({ 
     expect(actionBox!.x + actionBox!.width).toBeLessThanOrEqual(viewport.width);
     expect(actionBox!.y).toBeGreaterThanOrEqual(0);
     expect(actionBox!.y + actionBox!.height).toBeLessThanOrEqual(viewport.height);
+    const next = actions.getByRole('button').last();
+    const isHitTarget = await next.evaluate((button) => {
+      const box = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return hit !== null && button.contains(hit);
+    });
+    expect(isHitTarget).toBe(true);
+    await next.click();
+    await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '2');
   } else {
     expect(mainBox!.width).toBeLessThanOrEqual(760);
   }

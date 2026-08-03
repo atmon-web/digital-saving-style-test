@@ -1,9 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3100';
-const npmCommand = process.platform === 'win32'
-  ? 'C:\\Progra~1\\nodejs\\npm.cmd'
-  : 'npm';
+const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
 export default defineConfig({
   testDir: './tests/e2e',

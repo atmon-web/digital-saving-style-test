@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import {
   answerAllFollowUps,
   answerCoreQuestions,
+  expectCompletedShareCardPng,
   installDeterministicRandom,
   readSession,
   startAssessment,
@@ -33,7 +34,7 @@ test('retains the first answer when switching to English and completes BBBB', as
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Share or download result image' }).click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe('digital-saving-style-BBBB-en-GB.png');
+  await expectCompletedShareCardPng(download, 'digital-saving-style-BBBB-en-GB.png');
 
   await page.getByRole('link', { name: 'Back to the start' }).click();
   await page.getByRole('button', { name: 'Discover My Saving Style' }).click();

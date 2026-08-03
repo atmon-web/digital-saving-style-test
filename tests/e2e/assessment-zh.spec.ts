@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import {
   answerAllFollowUps,
   answerCoreQuestions,
+  expectCompletedShareCardPng,
   installDeterministicRandom,
   readSession,
   startAssessment,
@@ -26,7 +27,7 @@ test('completes the Chinese assessment, downloads AAAA, and starts a new order',
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: '分享或下载结果图' }).click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe('digital-saving-style-AAAA-zh-CN.png');
+  await expectCompletedShareCardPng(download, 'digital-saving-style-AAAA-zh-CN.png');
 
   await page.getByRole('link', { name: '返回首页' }).click();
   await page.getByRole('button', { name: '开始探索我的保存模式' }).click();

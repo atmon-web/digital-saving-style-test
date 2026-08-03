@@ -28,6 +28,7 @@ const liveAdminEnabled = process.env.LIVE_SUPABASE_ADMIN_E2E === '1';
 const adminStorageState = process.env.PLAYWRIGHT_ADMIN_STORAGE_STATE;
 
 test.describe('live Supabase administrator publication gate', () => {
+  test.describe.configure({ retries: 0, mode: 'serial' });
   test.skip(
     !liveAdminEnabled || !adminStorageState,
     'Requires LIVE_SUPABASE_ADMIN_E2E=1 and an approved admin PLAYWRIGHT_ADMIN_STORAGE_STATE file.',
@@ -36,7 +37,7 @@ test.describe('live Supabase administrator publication gate', () => {
 
   test('edits, previews, uploads and publishes a complete seeded draft', async ({ page }) => {
     const code = process.env.PLAYWRIGHT_ADMIN_PROFILE_CODE ?? 'AAAA';
-    const marker = `E2E published ${code} ${Date.now()}`;
+    const marker = `E2E published ${code} local fixture`;
     await page.goto(`/admin/profiles/${code}`);
     await expect(page.getByRole('heading', { name: new RegExp(code) })).toBeVisible();
 
@@ -71,7 +72,28 @@ test.describe('live Supabase administrator publication gate', () => {
   });
 });
 
+const liveNonAdminEnabled = process.env.LIVE_SUPABASE_NON_ADMIN_E2E === '1';
+const nonAdminStorageState = process.env.PLAYWRIGHT_NON_ADMIN_STORAGE_STATE;
+
+test.describe('live Supabase non-administrator boundary', () => {
+  test.describe.configure({ retries: 0, mode: 'serial' });
+  test.skip(
+    !liveNonAdminEnabled || !nonAdminStorageState,
+    'Requires the generated non-admin state from the guarded local Supabase fixture.',
+  );
+  test.use({ storageState: nonAdminStorageState ?? { cookies: [], origins: [] } });
+
+  test('denies an authenticated user who is absent from admin_profiles', async ({ page }) => {
+    await page.goto('/admin/profiles');
+    await expect(page).toHaveURL(/\/admin\/profiles$/);
+    await expect(page.getByRole('alert')).toHaveText('Access denied.');
+    await expect(page.getByRole('heading', { name: 'All 16 saving styles' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Save draft' })).toHaveCount(0);
+  });
+});
+
 test.describe('live consented anonymous submission gate', () => {
+  test.describe.configure({ retries: 0, mode: 'serial' });
   test.skip(
     process.env.LIVE_SUPABASE_ANONYMOUS_E2E !== '1',
     'Requires LIVE_SUPABASE_ANONYMOUS_E2E=1 and published anonymous collection enabled in the test project.',
