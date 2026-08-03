@@ -169,6 +169,8 @@ export interface ResultPageProps {
   initialLocale: Locale;
   resultStorage?: Storage | null;
   shareImage?: typeof generateShareImage;
+  previewPercentages?: Record<Dimension, number>;
+  previewLabel?: string;
 }
 
 function FriendlyNotFound({ locale }: { locale: Locale }) {
@@ -229,6 +231,8 @@ export function ResultPage({
   initialLocale,
   resultStorage,
   shareImage = generateShareImage,
+  previewPercentages,
+  previewLabel,
 }: ResultPageProps) {
   const [locale, setLocale] = useState(initialLocale);
   const parsedCode = resultCodeSchema.safeParse(resultCode);
@@ -245,6 +249,8 @@ export function ResultPage({
       }}
       resultStorage={resultStorage}
       shareImage={shareImage}
+      previewPercentages={previewPercentages}
+      previewLabel={previewLabel}
     />
   );
 }
@@ -256,6 +262,8 @@ function ValidResultPage({
   onLocaleChange,
   resultStorage,
   shareImage,
+  previewPercentages,
+  previewLabel,
 }: {
   content: SeedContent;
   resultCode: ResultCode;
@@ -263,8 +271,23 @@ function ValidResultPage({
   onLocaleChange: (locale: Locale) => void;
   resultStorage?: Storage | null;
   shareImage: typeof generateShareImage;
+  previewPercentages?: Record<Dimension, number>;
+  previewLabel?: string;
 }) {
-  const result = useLocalResult(resultCode, content, resultStorage);
+  const localResult = useLocalResult(resultCode, content, resultStorage);
+  const result = useMemo<TestResult | null>(() => {
+    if (!previewPercentages) return localResult;
+    return {
+      code: resultCode,
+      neighbourCode: getNeighbourCode(resultCode, previewPercentages),
+      dimensions: Object.fromEntries(DIMENSIONS.map((dimension, index) => [dimension, {
+        average: 1 + (previewPercentages[dimension] / 25),
+        side: resultCode[index] as 'A' | 'B',
+        percentage: previewPercentages[dimension],
+        usedFollowUp: false,
+      }])) as TestResult['dimensions'],
+    };
+  }, [localResult, previewPercentages, resultCode]);
   const profile = content.profiles.find((candidate) => candidate.code === resultCode)!;
   const neighbour = result
     ? content.profiles.find((candidate) => candidate.code === result.neighbourCode)
@@ -301,6 +324,11 @@ function ValidResultPage({
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-10 px-5 py-7 sm:px-8 sm:py-12">
+      {previewLabel ? (
+        <aside className="rounded-[var(--radius-md)] border-2 border-[var(--warning)] bg-[var(--soft-yellow)]/30 p-4 text-center font-bold" role="status">
+          {previewLabel}
+        </aside>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <Link href="/" className="inline-flex min-h-11 items-center font-semibold underline decoration-2 underline-offset-4">
           {locale === 'zh-CN' ? '返回首页' : 'Back to the start'}

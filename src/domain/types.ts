@@ -120,8 +120,8 @@ export const savingProfileSchema: z.ZodType<SavingProfile> = z.object({
   challenges: localizedListSchema,
   advice: localizedTextSchema,
   image: z.object({
-    original: z.string().startsWith('/images/profiles/original/'),
-    optimized: z.string().startsWith('/images/profiles/optimized/'),
+    original: z.string().regex(/^\/(?:images\/profiles|profile-images)\/original\//),
+    optimized: z.string().regex(/^\/(?:images\/profiles|profile-images)\/optimized\//),
     alt: localizedTextSchema,
   }),
   published: z.boolean(),

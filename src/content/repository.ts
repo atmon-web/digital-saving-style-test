@@ -244,8 +244,8 @@ async function readRemoteBundle(client: PublishedContentClient): Promise<Content
       challenges: { zhCN: row.challenges_zh_cn, enGB: row.challenges_en_gb },
       advice: { zhCN: row.advice_zh_cn, enGB: row.advice_en_gb },
       image: {
-        original: row.original_image_path,
-        optimized: row.optimized_image_path,
+        original: publishedProfileImagePath(row.original_image_path),
+        optimized: publishedProfileImagePath(row.optimized_image_path),
         alt: { zhCN: row.image_alt_zh_cn, enGB: row.image_alt_en_gb },
       },
       published: true,
@@ -272,6 +272,14 @@ function selection<T>(bundle: ContentBundle, data: T): ContentSelection<T> {
     version: bundle.version,
     fingerprint: bundle.fingerprint,
   };
+}
+
+function publishedProfileImagePath(path: string): string {
+  if (path.startsWith('/')) return path;
+  if (!/^(?:original|optimized)\/[AB]{4}\/[a-zA-Z0-9_-]+\.(?:png|jpg|jpeg|webp)$/.test(path)) {
+    throw new Error('Published profile image path is invalid.');
+  }
+  return `/profile-images/${path}`;
 }
 
 export function createContentRepository(

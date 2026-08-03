@@ -101,6 +101,20 @@ describe('public content repository', () => {
     expect(result.questions[0]?.text.enGB).toBe('Remote question');
   });
 
+  it('routes published private-bucket image paths through the stable public image endpoint', async () => {
+    const rows = publishedRows();
+    const profile = rows[VIEW_NAMES.profiles][0] as Record<string, unknown>;
+    profile.original_image_path = 'original/AAAA/release.png';
+    profile.optimized_image_path = 'optimized/AAAA/release.webp';
+
+    const result = await createContentRepository(fakeClient(rows)).getBundle('en-GB');
+
+    expect(result.profiles[0].image).toMatchObject({
+      original: '/profile-images/original/AAAA/release.png',
+      optimized: '/profile-images/optimized/AAAA/release.webp',
+    });
+  });
+
   it('falls back to the complete matching v1 seed when Supabase is absent', async () => {
     const result = await createContentRepository(null).getBundle('zh-CN');
 
