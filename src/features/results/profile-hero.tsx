@@ -15,7 +15,6 @@ export function ProfileHero({ profile, locale }: ProfileHeroProps) {
   const [usingOriginal, setUsingOriginal] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const name = resolveText(profile.name, locale);
-  const otherName = resolveText(profile.name, locale === 'zh-CN' ? 'en-GB' : 'zh-CN');
   const alt = resolveText(profile.image.alt, locale);
 
   return (
@@ -46,10 +45,7 @@ export function ProfileHero({ profile, locale }: ProfileHeroProps) {
         <p className="text-sm font-black uppercase tracking-[0.2em] text-[var(--ink-muted)]">
           {locale === 'zh-CN' ? '你的数字保存类型' : 'Your digital saving style'} · {profile.code}
         </p>
-        <div>
-          <h1 className="text-balance text-4xl font-black leading-tight sm:text-6xl">{name}</h1>
-          <p className="mt-2 text-xl font-semibold text-[var(--ink-muted)]">{otherName}</p>
-        </div>
+        <h1 className="text-balance text-4xl font-black leading-tight sm:text-6xl">{name}</h1>
         <p className="text-2xl font-bold leading-relaxed">{resolveText(profile.tagline, locale)}</p>
         <p className="text-lg leading-relaxed text-[var(--ink-muted)]">
           {resolveText(profile.description, locale)}

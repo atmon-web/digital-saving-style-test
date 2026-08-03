@@ -216,7 +216,7 @@ describe('result page', () => {
     expect(profileImage).toHaveStyle({ objectFit: 'contain' });
     expect(profileImage).toHaveAttribute('loading', 'eager');
     expect(screen.getByRole('heading', { name: '云端图书馆长' })).toBeInTheDocument();
-    expect(screen.getByText('Cloud Librarian')).toBeInTheDocument();
+    expect(screen.queryByText('Cloud Librarian')).not.toBeInTheDocument();
 
     expect(screen.getByRole('meter', { name: '收集' })).toHaveAttribute('aria-valuenow', '49');
     expect(screen.getByRole('meter', { name: '整理' })).toHaveAttribute('aria-valuenow', '80');
@@ -272,7 +272,7 @@ describe('result page', () => {
     await user.click(screen.getByRole('button', { name: 'English' }));
 
     expect(screen.getByRole('heading', { name: 'Cloud Librarian' })).toBeInTheDocument();
-    expect(screen.getByText('云端图书馆长')).toBeInTheDocument();
+    expect(screen.queryByText('云端图书馆长')).not.toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Cloud Librarian/ })).toBeInTheDocument();
     expect(screen.getByRole('meter', { name: 'Collecting' })).toHaveAttribute('aria-valuenow', '49');
     expect(screen.getByRole('meter', { name: 'Organising' })).toHaveAttribute('aria-valuenow', '80');
