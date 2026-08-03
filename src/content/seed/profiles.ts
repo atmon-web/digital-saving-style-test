@@ -21,8 +21,8 @@ const PROFILE_DEFINITIONS: readonly ProfileDefinition[] = [
       enGB: ['Saving can outpace organising', 'Many “read later” items may remain unopened'],
     },
     advice: {
-      zhCN: '每周只整理一次“最近保存”，不用整理全部历史内容。',
-      enGB: 'Sort only your recently saved items once a week; there is no need to reorganise your whole history.',
+      zhCN: '你不需要一次整理完所有收藏。可以建立一个“稍后决定”文件夹，30天后再看看哪些内容真的值得留下。向别人发送文件时，只挑选真正相关的内容，并给文件起一个清楚的名字。偶尔删除重复截图和重复备份，也能让未来的你更容易找到重点，减少不必要的存储占用。',
+      enGB: 'You do not need to organise everything at once. Create a “Decide Later” folder and review it after 30 days. When sharing, send only the files that are genuinely relevant and give them clear names. Removing duplicate screenshots and backups from time to time will also help your future self find what matters and reduce unnecessary storage.',
     },
   },
   {
@@ -42,8 +42,8 @@ const PROFILE_DEFINITIONS: readonly ProfileDefinition[] = [
       enGB: ['The collection depends heavily on personal memory', 'Scattered items can take longer to find'],
     },
     advice: {
-      zhCN: '给最重要的收藏增加一个“常用”或“最喜欢”标签。',
-      enGB: 'Add a “frequent” or “favourite” tag to the items that matter most.',
+      zhCN: '你很擅长从自己的收藏中找到需要的东西，但别人未必看得懂你的路线。可以给经常使用的内容补上日期、关键词和来源，再建立一个小小的“方便分享”文件夹。这样既保留了你自由的保存方式，也能减少重复寻找、重复下载和重复发送同一份文件。',
+      enGB: 'You may know how to navigate your collection, but other people may not understand your route. Add a date, a few keywords and the original source to the items you use most often, then place useful shared materials in a small “Ready to Share” folder. This keeps your system flexible while reducing repeated searches, downloads and copies.',
     },
   },
   {
@@ -63,8 +63,8 @@ const PROFILE_DEFINITIONS: readonly ProfileDefinition[] = [
       enGB: ['Temporary holding areas can fill quickly', 'Items may be hard to find before the next clear-out'],
     },
     advice: {
-      zhCN: '只设一个“临时保存”入口，并安排每周一次的十分钟清理。',
-      enGB: 'Use one “temporary saves” inbox and give it a ten-minute clear-out once a week.',
+      zhCN: '给临时保存的内容设置一个简单期限，例如一周或一个月，到期后再决定保留还是删除。清理共享文件、共同照片或团队资料之前，先确认别人是否仍然需要。临时文件及时离开设备和云端，也能避免你的中转空间慢慢变成另一个长期仓库。',
+      enGB: 'Give temporary saves a simple time limit, such as one week or one month, and decide later whether they should stay. Before deleting shared files, group photos or project materials, check whether someone else still needs them. Clearing temporary content regularly also prevents a short-term holding space from becoming another permanent archive.',
     },
   },
   {
@@ -84,8 +84,8 @@ const PROFILE_DEFINITIONS: readonly ProfileDefinition[] = [
       enGB: ['Good past material may be difficult to find again', 'Fast clear-outs can occasionally remove useful material'],
     },
     advice: {
-      zhCN: '给正在使用的素材加一个简单的项目标签，结束后再统一清理。',
-      enGB: 'Give active material one simple project tag, then clear it together when the project ends.',
+      zhCN: '每次完成一个项目后，可以只留下最终采用的素材、重要过程和原始来源，把临时截图和重复版本清理掉。向别人分享灵感时，补充一句它来自哪里、为什么与你们的任务有关。这样能让你的灵感继续快速流动，同时避免留下大量无法理解的碎片。',
+      enGB: 'After finishing a project, keep the materials you actually used, the most important process files and the original sources. Clear temporary screenshots and repeated versions. When sharing inspiration, add a short note explaining where it came from and why it is relevant. This keeps ideas moving without leaving behind a trail of confusing fragments.',
     },
   },
   {
@@ -105,8 +105,8 @@ const PROFILE_DEFINITIONS: readonly ProfileDefinition[] = [
       enGB: ['The archive can keep growing', 'Much of the well-filed material may rarely be opened'],
     },
     advice: {
-      zhCN: '把资料分成“活跃”和“归档”两层，只定期检查活跃层。',
-      enGB: 'Split material into “active” and “archive” layers, and review only the active layer regularly.',
+      zhCN: '长期保存并不意味着永远不需要检查。可以每年选择一个档案区域，看看其中是否有重复备份、过时版本或已经不适合继续保存的他人信息。为重要档案增加一页简单说明，也能帮助未来的你和可能接手这些内容的人理解它们为什么被留下。',
+      enGB: 'Long-term storage does not have to mean never looking again. Once a year, review one part of your archive for duplicate backups, outdated versions or personal information that may no longer be appropriate to keep. A short note explaining what an archive contains and why it matters can also help your future self and anyone who may need to use it.',
     },
   },
   {
@@ -126,8 +126,8 @@ const PROFILE_DEFINITIONS: readonly ProfileDefinition[] = [
       enGB: ['Maintaining a complete system takes time', 'Growth can create duplicates or overly detailed categories'],
     },
     advice: {
-      zhCN: '给最重要的收藏增加一个“常用”标签，让核心资料始终容易调用。',
-      enGB: 'Add a “frequent” tag to your most important items so core material stays easy to reach.',
+      zhCN: '你的系统可能很完整，但别人不一定知道该从哪里开始。可以在重要的共享文件夹中加入一份简短说明，写清楚文件用途、命名方式和最新版本。尽量让大家使用同一个主文件或共享链接，而不是各自保存许多副本，这会让协作更清楚，也减少重复存储。',
+      enGB: 'Your system may be well organised, but other people may not know where to begin. Add a short guide to important shared folders explaining their purpose, naming rules and current version. Whenever possible, let everyone use one main file or shared link instead of creating many separate copies. This makes collaboration clearer and reduces duplicate storage.',
     },
   },
   {
@@ -147,8 +147,8 @@ const PROFILE_DEFINITIONS: readonly ProfileDefinition[] = [
       enGB: ['Organising itself can take considerable time', 'Well-maintained material may still go unused'],
     },
     advice: {
-      zhCN: '为整理设置固定时限，时间到了就保留当前的“足够好”。',
-      enGB: 'Set a time limit for organising, then accept “good enough” when the time is up.',
+      zhCN: '清理之前，先把个人文件、共同文件和属于他人的内容区分开来。个人内容可以按照自己的规则修剪，但共享资料最好先询问相关的人，并给重要文件留一个短暂的恢复期限。这样可以保持空间整洁，也不会因为追求秩序而误删别人的工作或共同记忆。',
+      enGB: 'Before clearing things out, separate personal files, shared files and content that belongs to other people. You can manage your own materials using your preferred rules, but check with others before removing shared work or memories. A short recovery period for important files can keep the space tidy without accidentally deleting something another person still values.',
     },
   },
   {
@@ -168,8 +168,8 @@ const PROFILE_DEFINITIONS: readonly ProfileDefinition[] = [
       enGB: ['Fast processing can sometimes lead to early deletion', 'Keeping up the pace can become tiring'],
     },
     advice: {
-      zhCN: '清理前建立一个“暂不确定”文件夹，30天后再决定。',
-      enGB: 'Before deleting, use a “not sure yet” folder and decide again after 30 days.',
+      zhCN: '你的处理速度很快，因此最有用的练习是在转发、覆盖或删除之前停顿几秒。确认接收者、文件权限和版本是否正确，再决定下一步。分享最新文件时尽量使用链接或明确标注版本，及时清理已经被替代的副本，可以让信息流动得快，也不容易给别人造成混乱。',
+      enGB: 'Because you handle information quickly, your most useful habit may be a brief pause before forwarding, replacing or deleting a file. Check the recipient, access permissions and version first. Share links or clearly labelled current versions whenever possible, and remove outdated copies once they are no longer needed. Speed works best when everyone can follow the flow.',
     },
   },
   {
@@ -189,8 +189,8 @@ const PROFILE_DEFINITIONS: readonly ProfileDefinition[] = [
       enGB: ['Treasured items may be scattered', 'Important material may not be reopened often'],
     },
     advice: {
-      zhCN: '为最有纪念意义的内容建立一个专门入口，不必整理其他所有东西。',
-      enGB: 'Create one dedicated place for your most meaningful items without reorganising everything else.',
+      zhCN: '你留下的内容不多，所以可以为其中最重要的几件补上日期、人物和保留原因。涉及他人的照片、聊天记录或纪念内容时，也可以想一想对方是否愿意它被长期保存。重要内容保留一份可靠备份通常已经足够，不必在多个设备和平台上留下许多相同副本。',
+      enGB: 'Because you keep only a small number of meaningful items, add a date, the people involved and a short reason for keeping the most important ones. When an item includes someone else’s photo, messages or memories, consider whether they would be comfortable with it being kept long term. One reliable backup is often enough; many identical copies are rarely necessary.',
     },
   },
   {
@@ -210,8 +210,8 @@ const PROFILE_DEFINITIONS: readonly ProfileDefinition[] = [
       enGB: ['Finding things relies on personal memory', 'Informally saved treasures may be spread across locations'],
     },
     advice: {
-      zhCN: '只为最常用的内容增加两三个简单标签，不必建立复杂系统。',
-      enGB: 'Add just two or three simple tags to your most-used material; no complex system is needed.',
+      zhCN: '把最常使用的内容集中到一个小型“常用集合”中，并补上简单的名称和来源。这样你仍然可以依靠直觉和记忆寻找内容，但分享给别人时不需要让对方猜测。尽量从这个固定位置分享，而不是每次重新下载或创建副本，也能让你的数字口袋保持轻便。',
+      enGB: 'Place the items you use most often in a small “Favourites” collection, with a clear name and a simple source note. You can still rely on memory and intuition, but other people will not have to guess when you share something. Sharing from one consistent place instead of downloading or creating a new copy each time will also keep your digital pockets lighter.',
     },
   },
   {
@@ -231,8 +231,8 @@ const PROFILE_DEFINITIONS: readonly ProfileDefinition[] = [
       enGB: ['May repeat the same searches later', 'Some future value or meaningful material may be deleted'],
     },
     advice: {
-      zhCN: '对暂时拿不准的内容保留30天，再决定是否删除。',
-      enGB: 'Keep uncertain items for 30 days before deciding whether to delete them.',
+      zhCN: '删除之前，可以多问一个问题：这份内容只属于我，还是别人也可能需要？对于共同项目、家庭照片和重要记录，可以留一个很小的“需要确认”区域，等相关的人看过以后再处理。轻装不等于什么都不留，一份清楚、必要的备份也能保护未来的重要时刻。',
+      enGB: 'Before deleting something, ask one more question: does this belong only to me, or might someone else still need it? Keep a small “Check First” space for shared projects, family photos and important records until the relevant people have seen them. Travelling light does not mean keeping nothing; one clear and necessary backup can protect something that matters later.',
     },
   },
   {
@@ -252,8 +252,8 @@ const PROFILE_DEFINITIONS: readonly ProfileDefinition[] = [
       enGB: ['Valuable ideas may not accumulate over time', 'Context can be lost after a task ends'],
     },
     advice: {
-      zhCN: '每个项目结束时只留下三项最值得复用的素材。',
-      enGB: 'At the end of each project, keep just three pieces of material worth reusing.',
+      zhCN: '收集素材时，顺手记下来源、作者或使用许可，不需要建立复杂系统，一行备注就足够。任务结束后，可以只留下最终成果、真正使用过的素材和必要的来源记录。向别人交付时只发送需要的内容，清理临时下载和重复导出，也能让下一次行动更轻松。',
+      enGB: 'When collecting material, record the source, creator or usage permission. This does not need to become a complex system; one short note is enough. After the task is complete, keep the final work, the materials you actually used and the necessary source information. Share only what others need, then clear temporary downloads and repeated exports.',
     },
   },
   {
@@ -273,8 +273,8 @@ const PROFILE_DEFINITIONS: readonly ProfileDefinition[] = [
       enGB: ['Carefully kept material may still be rarely used', 'Meaningful items can be difficult to let go'],
     },
     advice: {
-      zhCN: '每年选一个小区域复看一次，让珍藏重新进入视线。',
-      enGB: 'Choose one small section to revisit each year and bring those treasures back into view.',
+      zhCN: '可以偶尔重新检查你的私人收藏，尤其是涉及他人隐私、旧关系或共同经历的内容。对你来说珍贵，并不一定代表对方仍然愿意它被保留或展示。为真正重要的藏品保留适合的画质和一份可靠备份即可，重复保存许多相同版本通常不会让记忆更加完整。',
+      enGB: 'Review your private collection occasionally, especially items connected to another person’s privacy, a past relationship or a shared experience. Something meaningful to you may not always be something the other person wants kept or displayed. For important items, an appropriate-quality copy and one reliable backup are usually enough; repeated versions do not make a memory more complete.',
     },
   },
   {
@@ -294,8 +294,8 @@ const PROFILE_DEFINITIONS: readonly ProfileDefinition[] = [
       enGB: ['Continually tending the system takes time', 'Over-detailed categories can increase maintenance'],
     },
     advice: {
-      zhCN: '每个月只选择一个主题复看和补充，不必同时照料整座花园。',
-      enGB: 'Choose one theme to revisit and extend each month instead of tending the whole garden at once.',
+      zhCN: '当你重新使用旧资料时，尽量保留原始来源、作者和共同贡献者的信息。分享整理后的内容时，也可以说明哪些是原始材料，哪些是你后来增加的理解。定期合并重复笔记和旧版本，既能让知识继续生长，也能避免相同内容在不同平台上不断复制。',
+      enGB: 'When reusing older material, keep the original source, creator and contributors visible. When sharing your organised version, make it clear what came from the original material and what you added later. Merging duplicate notes and outdated versions from time to time allows knowledge to keep developing without being copied endlessly across different platforms.',
     },
   },
   {
@@ -315,8 +315,8 @@ const PROFILE_DEFINITIONS: readonly ProfileDefinition[] = [
       enGB: ['Clear-outs can remove meaningful material', 'Neatly stored material may still be rarely used'],
     },
     advice: {
-      zhCN: '清理前建立一个“暂不确定”文件夹，30天后再决定。',
-      enGB: 'Before deleting, use a “not sure yet” folder and decide again after 30 days.',
+      zhCN: '很少使用的内容不一定没有价值，尤其是共同记忆、证明文件和别人仍然需要的资料。清理时可以优先删除重复项和临时版本，而不是立刻删除唯一的原始文件。遇到共享内容时先确认一次，既能保持你的系统简洁，也能避免把重要决定替别人做掉。',
+      enGB: 'An item that is rarely used is not always without value, especially when it is a shared memory, an important record or something another person may still need. When clearing space, remove duplicates and temporary versions before deleting the only original. A quick check with others can keep your system simple without making an important decision on their behalf.',
     },
   },
   {
@@ -336,8 +336,8 @@ const PROFILE_DEFINITIONS: readonly ProfileDefinition[] = [
       enGB: ['Ongoing curation requires steady effort', 'High standards can discard material that still has potential'],
     },
     advice: {
-      zhCN: '每月安排一次轻量复看，只调整最常用和最需要更新的部分。',
-      enGB: 'Schedule one light review each month and adjust only what is most used or most in need of updating.',
+      zhCN: '你的系统已经很有选择性，但良好的策展也包括让共同使用者参与。可以定期邀请别人一起检查共享文件：哪些仍然需要、哪个版本是最新的、谁应该拥有访问权限。保持一个清楚的主版本，并移除过时副本，既方便协作，也能避免数字空间在不知不觉中再次变得拥挤。',
+      enGB: 'Your system is already selective, but thoughtful curation also includes the people who share it. From time to time, invite others to review which files are still needed, which version is current and who should have access. Keeping one clear main version and removing outdated copies supports better collaboration and prevents shared storage from becoming crowded again.',
     },
   },
 ];

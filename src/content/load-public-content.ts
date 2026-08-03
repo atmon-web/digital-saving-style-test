@@ -2,7 +2,16 @@ import { createContentRepository, type ContentBundle } from '@/src/content/repos
 import type { Locale } from '@/src/domain/types';
 import { createServerSupabaseClient } from '@/src/lib/supabase/server';
 
-export async function loadPublicContent(locale: Locale): Promise<ContentBundle> {
+type Environment = Readonly<Record<string, string | undefined>>;
+
+export async function loadPublicContent(
+  locale: Locale,
+  environment: Environment = process.env,
+): Promise<ContentBundle> {
+  if (environment.LOCAL_CONTENT_ONLY === '1') {
+    return createContentRepository(null).getBundle(locale);
+  }
+
   const client = await createServerSupabaseClient();
   return createContentRepository(client).getBundle(locale);
 }

@@ -246,9 +246,19 @@ function ProfileDetails({
           {challenges.slice(0, 2).map((challenge) => <li key={challenge}>{challenge}</li>)}
         </ul>
       </section>
-      <section aria-label={locale === 'zh-CN' ? '一个小建议' : 'One gentle suggestion'} className="rounded-[var(--radius-lg)] border-2 border-[var(--ink)] bg-[var(--surface)] p-6 lg:col-span-2">
-        <h2 className="text-2xl font-black">{locale === 'zh-CN' ? '一个小建议' : 'One gentle suggestion'}</h2>
-        <p className="mt-3 text-lg leading-relaxed">
+      <section
+        aria-label={locale === 'zh-CN' ? '你的数字礼仪小建议' : 'Your Digital Etiquette Tip'}
+        className="rounded-[var(--radius-lg)] border-2 border-[var(--ink)] bg-[var(--surface)] p-6 lg:col-span-2"
+      >
+        <h2 className="text-2xl font-black">
+          {locale === 'zh-CN' ? '你的数字礼仪小建议' : 'Your Digital Etiquette Tip'}
+        </h2>
+        <p className="mt-3 leading-relaxed text-[var(--ink-muted)]">
+          {locale === 'zh-CN'
+            ? '这些建议不是要求用户变成另一种类型，而是帮助每一种保存方式更照顾未来的自己、共同使用文件的人，以及不必要的数字存储。'
+            : 'These suggestions are not about changing your saving style. They are small ways to help you care for your future self, share digital files more thoughtfully, and avoid unnecessary digital storage.'}
+        </p>
+        <p className="mt-4 text-lg leading-relaxed">
           {locale === 'zh-CN' ? profile.advice.zhCN : profile.advice.enGB}
         </p>
       </section>

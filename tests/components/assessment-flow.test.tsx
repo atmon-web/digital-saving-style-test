@@ -456,6 +456,27 @@ describe('local-first introduction and follow-up routing', () => {
     expect(screen.queryByText(/收集.*整理.*留存.*重访/)).not.toBeInTheDocument();
   });
 
+  it('renders the approved homepage title and introduction in both languages', async () => {
+    const user = userEvent.setup();
+    render(
+      <FlowHarness createSessionOnMount={false}>
+        <AssessmentHomeScreen />
+      </FlowHarness>,
+    );
+
+    expect(screen.getByRole('heading', { name: '你如何与自己保存的数字内容相处？' }))
+      .toBeInTheDocument();
+    expect(screen.getByText('用 24 个轻松的问题，了解你在收集、整理、留存和重新使用数字内容时最自然的倾向，并帮助你建立更有意识、更负责任的数字保存习惯。'))
+      .toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'English' }));
+
+    expect(screen.getByRole('heading', { name: 'How Do You Live with the Digital Things You Save?' }))
+      .toBeInTheDocument();
+    expect(screen.getByText('Answer 24 light-touch questions to discover your natural tendencies when collecting, organising, keeping and revisiting digital content, and learn how to develop more mindful and responsible digital saving habits.'))
+      .toBeInTheDocument();
+  });
+
   it('starts a new anonymous session from the bilingual introduction', async () => {
     const user = userEvent.setup();
     const routeNavigator = navigator();

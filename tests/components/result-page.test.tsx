@@ -229,7 +229,16 @@ describe('result page', () => {
     const challenges = screen.getByRole('region', { name: '可能的挑战' });
     expect(within(strengths).getAllByRole('listitem')).toHaveLength(2);
     expect(within(challenges).getAllByRole('listitem')).toHaveLength(2);
-    expect(screen.getByRole('region', { name: '一个小建议' })).toHaveTextContent('“常用”标签');
+    const etiquetteTip = screen.getByRole('region', { name: '你的数字礼仪小建议' });
+    expect(within(etiquetteTip).getByRole('heading', { name: '你的数字礼仪小建议' }))
+      .toBeInTheDocument();
+    expect(etiquetteTip).toHaveTextContent(
+      '这些建议不是要求用户变成另一种类型，而是帮助每一种保存方式更照顾未来的自己、共同使用文件的人，以及不必要的数字存储。',
+    );
+    expect(etiquetteTip).toHaveTextContent(
+      '你的系统可能很完整，但别人不一定知道该从哪里开始。可以在重要的共享文件夹中加入一份简短说明，写清楚文件用途、命名方式和最新版本。',
+    );
+    expect(screen.queryByRole('region', { name: '一个小建议' })).not.toBeInTheDocument();
 
     expect(screen.getByText('你也有一点像……')).toBeInTheDocument();
     expect(screen.getByText('知识花园主')).toBeInTheDocument();
@@ -278,6 +287,16 @@ describe('result page', () => {
     expect(screen.getByRole('meter', { name: 'Organising' })).toHaveAttribute('aria-valuenow', '80');
     expect(screen.getByRole('meter', { name: 'Retaining' })).toHaveAttribute('aria-valuenow', '20');
     expect(screen.getByRole('meter', { name: 'Revisiting' })).toHaveAttribute('aria-valuenow', '90');
+    const etiquetteTip = screen.getByRole('region', { name: 'Your Digital Etiquette Tip' });
+    expect(within(etiquetteTip).getByRole('heading', { name: 'Your Digital Etiquette Tip' }))
+      .toBeInTheDocument();
+    expect(etiquetteTip).toHaveTextContent(
+      'These suggestions are not about changing your saving style. They are small ways to help you care for your future self, share digital files more thoughtfully, and avoid unnecessary digital storage.',
+    );
+    expect(etiquetteTip).toHaveTextContent(
+      'Your system may be well organised, but other people may not know where to begin. Add a short guide to important shared folders explaining their purpose, naming rules and current version.',
+    );
+    expect(screen.queryByRole('region', { name: 'One gentle suggestion' })).not.toBeInTheDocument();
   });
 
   it('shows generic content for a valid shared code without inventing scale values', () => {

@@ -17,7 +17,7 @@ insert into public.saving_profiles (
   '你遇到感兴趣或可能有用的内容时，通常会先保存下来。它们自然地散落在相册、收藏夹和不同设备里，你不太愿意删除，也不一定经常回看。对你来说，保存是在为未来保留可能性，也是一种让人安心的数字安全感。', 'When something looks interesting or potentially useful, you tend to save it first. It naturally spreads across photos, bookmarks and devices; you are reluctant to delete it and may not revisit it often. Saving keeps future possibilities open and offers a reassuring sense of digital security.',
   array['不容易错过可能有价值的内容', '能够积累丰富的个人资料']::text[], array['Rarely misses potentially valuable material', 'Builds a rich personal archive']::text[],
   array['保存的速度有时会超过整理的速度', '可能拥有很多一直没有打开的“未来会看”']::text[], array['Saving can outpace organising', 'Many “read later” items may remain unopened']::text[],
-  '每周只整理一次“最近保存”，不用整理全部历史内容。', 'Sort only your recently saved items once a week; there is no need to reorganise your whole history.',
+  '你不需要一次整理完所有收藏。可以建立一个“稍后决定”文件夹，30天后再看看哪些内容真的值得留下。向别人发送文件时，只挑选真正相关的内容，并给文件起一个清楚的名字。偶尔删除重复截图和重复备份，也能让未来的你更容易找到重点，减少不必要的存储占用。', 'You do not need to organise everything at once. Create a “Decide Later” folder and review it after 30 days. When sharing, send only the files that are genuinely relevant and give them clear names. Removing duplicate screenshots and backups from time to time will also help your future self find what matters and reduce unnecessary storage.',
   '数字仓鼠角色插图', 'Digital Hamster character illustration',
   '/images/profiles/original/1.png', '/images/profiles/optimized/1.webp',
   now()
@@ -29,7 +29,7 @@ insert into public.saving_profiles (
   '你喜欢广泛收集，也会经常回到自己的收藏中寻找资料。虽然它们没有严格的分类，但你擅长通过记忆、关键词和熟悉的线索找到需要的东西。别人看到的可能是一片海，你看到的却是一张只有自己读得懂的藏宝图。', 'You enjoy collecting widely and often return to your archive for material. It may not be strictly organised, but memory, keywords and familiar clues help you find what you need. Others may see an ocean; you see a treasure map that only you can read.',
   array['能够积累丰富的个人资料', '善于重新调用过去的信息']::text[], array['Builds a rich personal archive', 'Skilled at reusing past material']::text[],
   array['收藏系统比较依赖个人记忆', '内容分散时可能需要更久才能找到']::text[], array['The collection depends heavily on personal memory', 'Scattered items can take longer to find']::text[],
-  '给最重要的收藏增加一个“常用”或“最喜欢”标签。', 'Add a “frequent” or “favourite” tag to the items that matter most.',
+  '你很擅长从自己的收藏中找到需要的东西，但别人未必看得懂你的路线。可以给经常使用的内容补上日期、关键词和来源，再建立一个小小的“方便分享”文件夹。这样既保留了你自由的保存方式，也能减少重复寻找、重复下载和重复发送同一份文件。', 'You may know how to navigate your collection, but other people may not understand your route. Add a date, a few keywords and the original source to the items you use most often, then place useful shared materials in a small “Ready to Share” folder. This keeps your system flexible while reducing repeated searches, downloads and copies.',
   '宝藏潜水员角色插图', 'Treasure Diver character illustration',
   '/images/profiles/original/2.png', '/images/profiles/optimized/2.webp',
   now()
@@ -41,7 +41,7 @@ insert into public.saving_profiles (
   '你不想错过眼前可能有价值的内容，所以经常先顺手保存，但不会把所有东西永久留下。过一段时间，你会进行一次集中清理。你的数字空间更像一个临时中转站，而不是需要长期维护的档案馆。', 'You do not want to miss something that may be valuable, so you often save it in the moment without keeping everything forever. After a while, you carry out a focused clear-out. Your digital space is more of a temporary transfer point than a permanent archive.',
   array['能够及时接住潜在价值', '敢于放下失去价值的内容']::text[], array['Captures potential value in the moment', 'Can let go of material that has lost its value']::text[],
   array['临时区域有时会迅速堆满', '集中清理前内容可能不容易找到']::text[], array['Temporary holding areas can fill quickly', 'Items may be hard to find before the next clear-out']::text[],
-  '只设一个“临时保存”入口，并安排每周一次的十分钟清理。', 'Use one “temporary saves” inbox and give it a ten-minute clear-out once a week.',
+  '给临时保存的内容设置一个简单期限，例如一周或一个月，到期后再决定保留还是删除。清理共享文件、共同照片或团队资料之前，先确认别人是否仍然需要。临时文件及时离开设备和云端，也能避免你的中转空间慢慢变成另一个长期仓库。', 'Give temporary saves a simple time limit, such as one week or one month, and decide later whether they should stay. Before deleting shared files, group photos or project materials, check whether someone else still needs them. Clearing temporary content regularly also prevents a short-term holding space from becoming another permanent archive.',
   '临时捕手角色插图', 'Catch-and-Release Collector character illustration',
   '/images/profiles/original/3.png', '/images/profiles/optimized/3.webp',
   now()
@@ -53,7 +53,7 @@ insert into public.saving_profiles (
   '你习惯在信息流中快速捕捉图片、链接和灵感，并很快把它们用在当下的任务或兴趣中。你不愿花太多时间建立复杂的分类系统，用过的内容也可以及时清理。你的收藏不是仓库，而是一张不断变化的工作台。', 'You quickly catch images, links and ideas as they pass through your feeds, then put them to use in current tasks or interests. You prefer not to spend too much time on complex filing, and you can clear material once it has served its purpose. Your collection is a changing workbench, not a warehouse.',
   array['能够快速捕捉并使用灵感', '敢于放下已经完成使命的内容']::text[], array['Captures and uses inspiration quickly', 'Lets go once material has served its purpose']::text[],
   array['过去的好内容可能不容易再次找到', '快速清理偶尔会带走仍有价值的素材']::text[], array['Good past material may be difficult to find again', 'Fast clear-outs can occasionally remove useful material']::text[],
-  '给正在使用的素材加一个简单的项目标签，结束后再统一清理。', 'Give active material one simple project tag, then clear it together when the project ends.',
+  '每次完成一个项目后，可以只留下最终采用的素材、重要过程和原始来源，把临时截图和重复版本清理掉。向别人分享灵感时，补充一句它来自哪里、为什么与你们的任务有关。这样能让你的灵感继续快速流动，同时避免留下大量无法理解的碎片。', 'After finishing a project, keep the materials you actually used, the most important process files and the original sources. Clear temporary screenshots and repeated versions. When sharing inspiration, add a short note explaining where it came from and why it is relevant. This keeps ideas moving without leaving behind a trail of confusing fragments.',
   '灵感冲浪手角色插图', 'Inspiration Surfer character illustration',
   '/images/profiles/original/4.png', '/images/profiles/optimized/4.webp',
   now()
@@ -65,7 +65,7 @@ insert into public.saving_profiles (
   '你愿意保存大量内容，也会认真为它们安排清楚的位置。即使很多资料暂时不会被打开，你仍然希望它们被完整、有序地保留下来。你建立的不是普通收藏夹，而是一座安静、可靠的私人档案库。', 'You are willing to save a great deal and carefully give everything a clear place. Even when material will not be opened for some time, you want it preserved completely and in order. You are building a quiet, dependable private archive rather than an ordinary bookmarks folder.',
   array['能够维持清晰的数字秩序', '善于完整保留长期资料']::text[], array['Maintains a clear digital order', 'Preserves long-term material thoroughly']::text[],
   array['档案规模可能持续增长', '很多资料虽然整齐却很少被打开']::text[], array['The archive can keep growing', 'Much of the well-filed material may rarely be opened']::text[],
-  '把资料分成“活跃”和“归档”两层，只定期检查活跃层。', 'Split material into “active” and “archive” layers, and review only the active layer regularly.',
+  '长期保存并不意味着永远不需要检查。可以每年选择一个档案区域，看看其中是否有重复备份、过时版本或已经不适合继续保存的他人信息。为重要档案增加一页简单说明，也能帮助未来的你和可能接手这些内容的人理解它们为什么被留下。', 'Long-term storage does not have to mean never looking again. Once a year, review one part of your archive for duplicate backups, outdated versions or personal information that may no longer be appropriate to keep. A short note explaining what an archive contains and why it matters can also help your future self and anyone who may need to use it.',
   '深库档案员角色插图', 'Deep Archivist character illustration',
   '/images/profiles/original/5.png', '/images/profiles/optimized/5.webp',
   now()
@@ -77,7 +77,7 @@ insert into public.saving_profiles (
   '你不仅收集得多，也会认真分类、长期保存并反复调用。你喜欢建立完整的个人资料体系，让过去保存的内容在未来继续发挥作用。你的数字空间就像一座持续扩建、同时保持开放的私人图书馆。', 'You collect widely, organise carefully, keep things for the long term and return to them often. You enjoy building a complete personal information system so past saves continue to be useful. Your digital space resembles a private library that keeps expanding while remaining open for use.',
   array['能够积累完整的个人知识库', '善于重新调用过去的信息']::text[], array['Builds a comprehensive personal knowledge base', 'Skilled at reusing past material']::text[],
   array['维护完整系统会占用时间', '内容增长后可能出现重复或过细分类']::text[], array['Maintaining a complete system takes time', 'Growth can create duplicates or overly detailed categories']::text[],
-  '给最重要的收藏增加一个“常用”标签，让核心资料始终容易调用。', 'Add a “frequent” tag to your most important items so core material stays easy to reach.',
+  '你的系统可能很完整，但别人不一定知道该从哪里开始。可以在重要的共享文件夹中加入一份简短说明，写清楚文件用途、命名方式和最新版本。尽量让大家使用同一个主文件或共享链接，而不是各自保存许多副本，这会让协作更清楚，也减少重复存储。', 'Your system may be well organised, but other people may not know where to begin. Add a short guide to important shared folders explaining their purpose, naming rules and current version. Whenever possible, let everyone use one main file or shared link instead of creating many separate copies. This makes collaboration clearer and reduces duplicate storage.',
   '云端图书馆长角色插图', 'Cloud Librarian character illustration',
   '/images/profiles/original/6.png', '/images/profiles/optimized/6.webp',
   now()
@@ -89,7 +89,7 @@ insert into public.saving_profiles (
   '你会接收很多内容，但不喜欢数字空间失去秩序。你愿意花时间整理、归类和定期清除不再需要的资料。即使不会频繁回看，你仍然享受维护系统的过程，就像定期修剪一座信息花园。', 'You take in plenty of content but dislike letting your digital space lose its order. You are willing to organise, categorise and regularly clear material you no longer need. Even if you do not revisit it often, you enjoy tending the system like an information garden.',
   array['能够维持清晰的数字秩序', '敢于定期清除失去价值的内容']::text[], array['Maintains a clear digital order', 'Regularly removes material that has lost its value']::text[],
   array['整理本身有时会消耗不少时间', '维护得很好的内容也可能很少被使用']::text[], array['Organising itself can take considerable time', 'Well-maintained material may still go unused']::text[],
-  '为整理设置固定时限，时间到了就保留当前的“足够好”。', 'Set a time limit for organising, then accept “good enough” when the time is up.',
+  '清理之前，先把个人文件、共同文件和属于他人的内容区分开来。个人内容可以按照自己的规则修剪，但共享资料最好先询问相关的人，并给重要文件留一个短暂的恢复期限。这样可以保持空间整洁，也不会因为追求秩序而误删别人的工作或共同记忆。', 'Before clearing things out, separate personal files, shared files and content that belongs to other people. You can manage your own materials using your preferred rules, but check with others before removing shared work or memories. A short recovery period for important files can keep the space tidy without accidentally deleting something another person still values.',
   '秩序园丁角色插图', 'Order Gardener character illustration',
   '/images/profiles/original/7.png', '/images/profiles/optimized/7.webp',
   now()
@@ -101,7 +101,7 @@ insert into public.saving_profiles (
   '你可以同时处理大量信息，并迅速完成保存、归类、调用和清理。你的收藏始终处于流动状态：有用的内容被及时使用，失去价值的内容则会退出系统。你不是单纯的收藏者，而是信息流的调度者。', 'You can handle large amounts of information while quickly saving, filing, using and clearing it. Your collection stays in motion: useful material is put to work and anything that loses value leaves the system. You are not simply a collector, but a coordinator of information flow.',
   array['能够高效调度大量信息', '内容始终保持清晰和流动']::text[], array['Coordinates large amounts of information efficiently', 'Keeps content clear and moving']::text[],
   array['快速处理有时会带来过早删除', '持续维护节奏可能让人疲惫']::text[], array['Fast processing can sometimes lead to early deletion', 'Keeping up the pace can become tiring']::text[],
-  '清理前建立一个“暂不确定”文件夹，30天后再决定。', 'Before deleting, use a “not sure yet” folder and decide again after 30 days.',
+  '你的处理速度很快，因此最有用的练习是在转发、覆盖或删除之前停顿几秒。确认接收者、文件权限和版本是否正确，再决定下一步。分享最新文件时尽量使用链接或明确标注版本，及时清理已经被替代的副本，可以让信息流动得快，也不容易给别人造成混乱。', 'Because you handle information quickly, your most useful habit may be a brief pause before forwarding, replacing or deleting a file. Check the recipient, access permissions and version first. Share links or clearly labelled current versions whenever possible, and remove outdated copies once they are no longer needed. Speed works best when everyone can follow the flow.',
   '信息指挥家角色插图', 'Information Conductor character illustration',
   '/images/profiles/original/8.png', '/images/profiles/optimized/8.webp',
   now()
@@ -113,7 +113,7 @@ insert into public.saving_profiles (
   '你不会什么都保存，只会留下真正打动自己或具有特殊意义的内容。它们可能散落在不同角落，也不一定经常被打开，但你很少愿意删除。你的收藏像一个私人抽屉，数量不多，却装着难以替代的记忆。', 'You do not save everything, only things that genuinely move you or hold special meaning. They may be scattered and not opened often, but you are rarely willing to delete them. Your collection is like a private drawer: small, yet full of irreplaceable memories.',
   array['收藏具有较高的个人意义', '能够保留难以替代的记忆']::text[], array['Keeps a personally meaningful collection', 'Preserves irreplaceable memories']::text[],
   array['珍藏内容可能散落在不同角落', '重要内容不一定经常被重新打开']::text[], array['Treasured items may be scattered', 'Important material may not be reopened often']::text[],
-  '为最有纪念意义的内容建立一个专门入口，不必整理其他所有东西。', 'Create one dedicated place for your most meaningful items without reorganising everything else.',
+  '你留下的内容不多，所以可以为其中最重要的几件补上日期、人物和保留原因。涉及他人的照片、聊天记录或纪念内容时，也可以想一想对方是否愿意它被长期保存。重要内容保留一份可靠备份通常已经足够，不必在多个设备和平台上留下许多相同副本。', 'Because you keep only a small number of meaningful items, add a date, the people involved and a short reason for keeping the most important ones. When an item includes someone else’s photo, messages or memories, consider whether they would be comfortable with it being kept long term. One reliable backup is often enough; many identical copies are rarely necessary.',
   '抽屉珍藏家角色插图', 'Drawer Keeper character illustration',
   '/images/profiles/original/9.png', '/images/profiles/optimized/9.webp',
   now()
@@ -125,7 +125,7 @@ insert into public.saving_profiles (
   '你只保存自己真正感兴趣或经常需要的内容。虽然没有复杂的文件夹体系，但你会反复使用这些收藏，也知道大致可以在哪里找到它们。你的数字空间像一个装满常用宝物的口袋，随意，却非常私人。', 'You save only what genuinely interests you or what you need often. There may be no elaborate folder system, but you reuse these items and roughly know where to find them. Your digital space is like a pocket of familiar treasures: informal, useful and deeply personal.',
   array['收藏内容精简而实用', '善于重新调用常用信息']::text[], array['Keeps a lean, useful collection', 'Skilled at reusing familiar material']::text[],
   array['寻找内容比较依赖个人记忆', '随手保存的宝物可能分散在不同位置']::text[], array['Finding things relies on personal memory', 'Informally saved treasures may be spread across locations']::text[],
-  '只为最常用的内容增加两三个简单标签，不必建立复杂系统。', 'Add just two or three simple tags to your most-used material; no complex system is needed.',
+  '把最常使用的内容集中到一个小型“常用集合”中，并补上简单的名称和来源。这样你仍然可以依靠直觉和记忆寻找内容，但分享给别人时不需要让对方猜测。尽量从这个固定位置分享，而不是每次重新下载或创建副本，也能让你的数字口袋保持轻便。', 'Place the items you use most often in a small “Favourites” collection, with a clear name and a simple source note. You can still rely on memory and intuition, but other people will not have to guess when you share something. Sharing from one consistent place instead of downloading or creating a new copy each time will also keep your digital pockets lighter.',
   '口袋寻宝家角色插图', 'Pocket Treasure Hunter character illustration',
   '/images/profiles/original/10.png', '/images/profiles/optimized/10.webp',
   now()
@@ -137,7 +137,7 @@ insert into public.saving_profiles (
   '你对保存比较谨慎，很少为了“也许以后有用”而留下大量内容。即使保存了，也可能在下一次清理中删掉。你不太依赖旧收藏，更习惯在需要时重新寻找，让自己的数字空间始终保持轻盈。', 'You are cautious about saving and rarely keep large amounts for a vague “maybe later”. Even saved items may disappear in the next clear-out. You rely less on old collections and prefer to search again when needed, keeping your digital space light.',
   array['数字空间始终保持轻盈', '能够果断放下不再需要的内容']::text[], array['Keeps digital space consistently light', 'Lets go decisively when material is no longer needed']::text[],
   array['需要时可能重复寻找相同资料', '一些未来有用或有纪念意义的内容可能被删掉']::text[], array['May repeat the same searches later', 'Some future value or meaningful material may be deleted']::text[],
-  '对暂时拿不准的内容保留30天，再决定是否删除。', 'Keep uncertain items for 30 days before deciding whether to delete them.',
+  '删除之前，可以多问一个问题：这份内容只属于我，还是别人也可能需要？对于共同项目、家庭照片和重要记录，可以留一个很小的“需要确认”区域，等相关的人看过以后再处理。轻装不等于什么都不留，一份清楚、必要的备份也能保护未来的重要时刻。', 'Before deleting something, ask one more question: does this belong only to me, or might someone else still need it? Keep a small “Check First” space for shared projects, family photos and important records until the relevant people have seen them. Travelling light does not mean keeping nothing; one clear and necessary backup can protect something that matters later.',
   '轻装收藏家角色插图', 'Light Collector character illustration',
   '/images/profiles/original/11.png', '/images/profiles/optimized/11.webp',
   now()
@@ -149,7 +149,7 @@ insert into public.saving_profiles (
   '你只保存与当前目标有关的内容，并会很快把它们投入使用。你不追求长期收藏，也不需要建立庞大的分类体系。你的保存方式直接而灵活，像一支快速行动的小队：发现、使用，然后继续前进。', 'You save only what relates to your current goal and put it to use quickly. You do not aim for a long-term collection or need a large filing system. Your approach is direct and flexible, like a fast-moving scout: discover, use, then move on.',
   array['能够围绕目标迅速收集和行动', '不会被庞大的收藏系统拖慢']::text[], array['Collects and acts quickly around a goal', 'Avoids being slowed by a large archive']::text[],
   array['有价值的灵感不一定能长期积累', '任务结束后可能失去原来的背景线索']::text[], array['Valuable ideas may not accumulate over time', 'Context can be lost after a task ends']::text[],
-  '每个项目结束时只留下三项最值得复用的素材。', 'At the end of each project, keep just three pieces of material worth reusing.',
+  '收集素材时，顺手记下来源、作者或使用许可，不需要建立复杂系统，一行备注就足够。任务结束后，可以只留下最终成果、真正使用过的素材和必要的来源记录。向别人交付时只发送需要的内容，清理临时下载和重复导出，也能让下一次行动更轻松。', 'When collecting material, record the source, creator or usage permission. This does not need to become a complex system; one short note is enough. After the task is complete, keep the final work, the materials you actually used and the necessary source information. Share only what others need, then clear temporary downloads and repeated exports.',
   '灵感侦察员角色插图', 'Idea Scout character illustration',
   '/images/profiles/original/12.png', '/images/profiles/optimized/12.webp',
   now()
@@ -161,7 +161,7 @@ insert into public.saving_profiles (
   '你对收藏有明确标准，只会留下真正重要、优质或有纪念意义的内容。它们会被认真整理并长期保存，即使平时很少打开。你的数字空间像一座私人博物馆，每件藏品都经过选择，也拥有自己的位置。', 'You have clear standards and keep only material that is important, high quality or meaningful. It is carefully organised and preserved for the long term, even if rarely opened. Your digital space resembles a private museum where every object is selected and has its place.',
   array['收藏具有明确标准和个人意义', '重要内容得到清楚而长期的保管']::text[], array['Keeps a meaningful collection with clear standards', 'Preserves important material clearly for the long term']::text[],
   array['精心保留的内容也可能很少被使用', '带有意义的内容往往很难删除']::text[], array['Carefully kept material may still be rarely used', 'Meaningful items can be difficult to let go']::text[],
-  '每年选一个小区域复看一次，让珍藏重新进入视线。', 'Choose one small section to revisit each year and bring those treasures back into view.',
+  '可以偶尔重新检查你的私人收藏，尤其是涉及他人隐私、旧关系或共同经历的内容。对你来说珍贵，并不一定代表对方仍然愿意它被保留或展示。为真正重要的藏品保留适合的画质和一份可靠备份即可，重复保存许多相同版本通常不会让记忆更加完整。', 'Review your private collection occasionally, especially items connected to another person’s privacy, a past relationship or a shared experience. Something meaningful to you may not always be something the other person wants kept or displayed. For important items, an appropriate-quality copy and one reliable backup are usually enough; repeated versions do not make a memory more complete.',
   '私人博物馆长角色插图', 'Private Museum Keeper character illustration',
   '/images/profiles/original/13.png', '/images/profiles/optimized/13.webp',
   now()
@@ -173,7 +173,7 @@ insert into public.saving_profiles (
   '你会慎重挑选内容，把它们整理进清晰的系统，并在未来不断回看、引用和补充。保存对你来说不是终点，而是理解、学习和创造的开始。你的收藏像一座知识花园，会随着使用逐渐形成新的连接。', 'You choose material carefully, organise it into a clear system, then keep returning to quote, extend and connect it. Saving is not the end for you, but the beginning of understanding, learning and making. Your collection is a knowledge garden that develops new connections through use.',
   array['能够维持清晰而精选的知识系统', '善于让旧内容产生新的连接']::text[], array['Maintains a clear and selective knowledge system', 'Creates new connections from older material']::text[],
   array['持续培育系统会占用时间', '分类过细时可能增加维护负担']::text[], array['Continually tending the system takes time', 'Over-detailed categories can increase maintenance']::text[],
-  '每个月只选择一个主题复看和补充，不必同时照料整座花园。', 'Choose one theme to revisit and extend each month instead of tending the whole garden at once.',
+  '当你重新使用旧资料时，尽量保留原始来源、作者和共同贡献者的信息。分享整理后的内容时，也可以说明哪些是原始材料，哪些是你后来增加的理解。定期合并重复笔记和旧版本，既能让知识继续生长，也能避免相同内容在不同平台上不断复制。', 'When reusing older material, keep the original source, creator and contributors visible. When sharing your organised version, make it clear what came from the original material and what you added later. Merging duplicate notes and outdated versions from time to time allows knowledge to keep developing without being copied endlessly across different platforms.',
   '知识花园主角色插图', 'Knowledge Gardener character illustration',
   '/images/profiles/original/14.png', '/images/profiles/optimized/14.webp',
   now()
@@ -185,7 +185,7 @@ insert into public.saving_profiles (
   '你希望数字空间既整洁又有意义，因此只保存少量必要内容，并定期检查和删除。即使不会频繁回看，你仍然在意系统是否清楚、干净和可控。对你来说，空白不是浪费，而是一种值得维护的秩序。', 'You want digital space to be both tidy and meaningful, so you keep only a small amount of necessary material and review it regularly. Even without frequent revisiting, you care that the system remains clear, clean and manageable. Empty space is not waste to you, but an order worth maintaining.',
   array['数字空间清楚、干净而可控', '能够专注于少量真正必要的内容']::text[], array['Keeps digital space clear, clean and manageable', 'Focuses on a small amount of genuinely necessary material']::text[],
   array['清理时可能失去有纪念意义的内容', '整齐保存的资料也不一定经常被调用']::text[], array['Clear-outs can remove meaningful material', 'Neatly stored material may still be rarely used']::text[],
-  '清理前建立一个“暂不确定”文件夹，30天后再决定。', 'Before deleting, use a “not sure yet” folder and decide again after 30 days.',
+  '很少使用的内容不一定没有价值，尤其是共同记忆、证明文件和别人仍然需要的资料。清理时可以优先删除重复项和临时版本，而不是立刻删除唯一的原始文件。遇到共享内容时先确认一次，既能保持你的系统简洁，也能避免把重要决定替别人做掉。', 'An item that is rarely used is not always without value, especially when it is a shared memory, an important record or something another person may still need. When clearing space, remove duplicates and temporary versions before deleting the only original. A quick check with others can keep your system simple without making an important decision on their behalf.',
   '极简档案师角色插图', 'Minimal Archivist character illustration',
   '/images/profiles/original/15.png', '/images/profiles/optimized/15.webp',
   now()
@@ -197,7 +197,7 @@ insert into public.saving_profiles (
   '你会谨慎决定保存什么，为内容建立清晰的位置，并持续使用和更新自己的收藏。失去价值的内容也会被及时移除。你的数字空间不是被动堆积的仓库，而是一个经过选择、不断变化的个人展览。', 'You decide carefully what to save, give it a clear place, and keep using and updating your collection. Anything that loses its value is removed in good time. Your digital space is not a passive warehouse, but a selected and evolving personal exhibition.',
   array['能够让收藏持续保持相关和可用', '保存、整理、使用与清理之间较为平衡']::text[], array['Keeps the collection relevant and usable', 'Balances saving, organising, using and clearing']::text[],
   array['持续策展需要稳定投入精力', '标准过高时可能过早放弃仍有潜力的内容']::text[], array['Ongoing curation requires steady effort', 'High standards can discard material that still has potential']::text[],
-  '每月安排一次轻量复看，只调整最常用和最需要更新的部分。', 'Schedule one light review each month and adjust only what is most used or most in need of updating.',
+  '你的系统已经很有选择性，但良好的策展也包括让共同使用者参与。可以定期邀请别人一起检查共享文件：哪些仍然需要、哪个版本是最新的、谁应该拥有访问权限。保持一个清楚的主版本，并移除过时副本，既方便协作，也能避免数字空间在不知不觉中再次变得拥挤。', 'Your system is already selective, but thoughtful curation also includes the people who share it. From time to time, invite others to review which files are still needed, which version is current and who should have access. Keeping one clear main version and removing outdated copies supports better collaboration and prevents shared storage from becoming crowded again.',
   '数字策展人角色插图', 'Digital Curator character illustration',
   '/images/profiles/original/16.png', '/images/profiles/optimized/16.webp',
   now()
@@ -373,8 +373,8 @@ insert into public.test_settings (
   test_version, question_version, scoring_version, status, published_at
 ) values (
   'default',
-  '你如何与保存下来的数字内容相处？', 'How do you relate to the digital things you save?',
-  '用 24 个轻松的问题，看看你收集、整理、留存和重新使用数字内容时更自然的倾向。', 'Twenty-four gentle questions explore how you naturally collect, organise, retain and revisit digital content.',
+  '你如何与自己保存的数字内容相处？', 'How Do You Live with the Digital Things You Save?',
+  '用 24 个轻松的问题，了解你在收集、整理、留存和重新使用数字内容时最自然的倾向，并帮助你建立更有意识、更负责任的数字保存习惯。', 'Answer 24 light-touch questions to discover your natural tendencies when collecting, organising, keeping and revisiting digital content, and learn how to develop more mindful and responsible digital saving habits.',
   '这不是医学或心理诊断。', 'This is not a medical or psychological diagnosis.',
   '数字保存模式测试', 'Digital Saving Style Test',
   2.79, 3.21,
