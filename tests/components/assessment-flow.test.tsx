@@ -5,6 +5,8 @@ import { hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('server-only', () => ({}));
+
 import RootLayout from '@/app/layout';
 import { createContentFingerprint } from '@/src/content/fingerprint';
 import { seedContent } from '@/src/content/seed';
@@ -309,6 +311,30 @@ describe('core assessment answer flow', () => {
     render(<FlowHarness content={content} initialSession={existing}><AssessmentQuestionScreen /></FlowHarness>);
 
     expect(await screen.findByText('1 / 24')).toBeInTheDocument();
+  });
+
+  it('resumes a real pre-maintenance session when maintenance is the only content change', async () => {
+    const beforeMaintenance = {
+      ...seedContent,
+      settings: { ...seedContent.settings, maintenanceMode: false },
+    };
+    const duringMaintenance = {
+      ...beforeMaintenance,
+      settings: { ...beforeMaintenance.settings, maintenanceMode: true },
+    };
+    const existing = session({
+      answers: { q1: 4 },
+      contentFingerprint: createContentFingerprint(beforeMaintenance),
+    });
+
+    render(
+      <FlowHarness content={duringMaintenance} initialSession={existing}>
+        <AssessmentQuestionScreen />
+      </FlowHarness>,
+    );
+
+    expect(await screen.findByText('1 / 24')).toBeInTheDocument();
+    expect(document.getElementById('answer-q1-4')).toBeChecked();
   });
 
   it('requires an answer, advances explicitly, and restores the answer after going back', async () => {

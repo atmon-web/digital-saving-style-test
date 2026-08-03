@@ -40,9 +40,12 @@ async function identity(client: AdminAuthClient | null): Promise<AdminIdentity |
 export default async function AdminSettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ version?: string | string[] }>;
+  searchParams: Promise<{
+    settingsId?: string | string[];
+    version?: string | string[];
+  }>;
 }) {
-  const [{ version }, client] = await Promise.all([searchParams, createServerSupabaseClient()]);
+  const [{ settingsId, version }, client] = await Promise.all([searchParams, createServerSupabaseClient()]);
   const admin = await identity(client as unknown as AdminAuthClient | null);
   if (!admin) return <main><p role="alert">Access denied.</p></main>;
   if (!client) return <main><p role="alert">Settings management is unavailable.</p></main>;
@@ -51,14 +54,19 @@ export default async function AdminSettingsPage({
     return <AdminShell identity={admin} signOutAction={logoutAction}><p role="alert">Settings could not be loaded.</p></AdminShell>;
   }
   const requested = typeof version === 'string' ? version : undefined;
+  const requestedId = typeof settingsId === 'string' ? settingsId : undefined;
   const rows = (result.data as Record<string, unknown>[])
     .filter((row) => row.status === 'draft' || row.status === 'published')
     .sort((left, right) => {
-    const byUpdated = (Date.parse(String(right.updated_at ?? '')) || 0)
-      - (Date.parse(String(left.updated_at ?? '')) || 0);
-    return byUpdated || String(left.test_version).localeCompare(String(right.test_version));
-  });
-  const selected = (requested ? rows.find((row) => row.test_version === requested) : undefined)
+      const byUpdated = (Date.parse(String(right.updated_at ?? '')) || 0)
+        - (Date.parse(String(left.updated_at ?? '')) || 0);
+      const byVersion = String(left.test_version).localeCompare(String(right.test_version));
+      if (byUpdated || byVersion) return byUpdated || byVersion;
+      const byStatus = (left.status === 'draft' ? 0 : 1) - (right.status === 'draft' ? 0 : 1);
+      return byStatus || String(left.id).localeCompare(String(right.id));
+    });
+  const selected = (requestedId ? rows.find((row) => row.id === requestedId) : undefined)
+    ?? (requested ? rows.find((row) => row.test_version === requested) : undefined)
     ?? rows.find((row) => row.status === 'draft')
     ?? rows.find((row) => row.status === 'published');
   const published = rows.find((row) => row.status === 'published');
@@ -73,7 +81,7 @@ export default async function AdminSettingsPage({
         {rows.map((row) => (
           <a
             aria-current={row.id === selected.id ? 'page' : undefined}
-            href={`?version=${encodeURIComponent(String(row.test_version))}`}
+            href={`?settingsId=${encodeURIComponent(String(row.id))}`}
             key={String(row.id)}
           >
             {String(row.test_version)}{row.status === 'published' ? ' (published)' : ''}

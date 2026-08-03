@@ -30,4 +30,22 @@ describe('content fingerprint', () => {
     expect(createContentFingerprint(changedQuestion)).not.toBe(createContentFingerprint(seedContent));
     expect(createContentFingerprint(changedThresholds)).not.toBe(createContentFingerprint(seedContent));
   });
+
+  it('ignores operational and display-only settings that do not change assessment compatibility', () => {
+    const operationalChange = {
+      ...seedContent,
+      settings: {
+        ...seedContent.settings,
+        homeTitle: { zhCN: '新标题', enGB: 'New title' },
+        homeDescription: { zhCN: '新说明', enGB: 'New description' },
+        disclaimer: { zhCN: '新声明', enGB: 'New disclaimer' },
+        resultCardSiteName: { zhCN: '新站名', enGB: 'New site name' },
+        maintenanceMode: !seedContent.settings.maintenanceMode,
+        anonymousCollectionEnabled: !seedContent.settings.anonymousCollectionEnabled,
+        defaultLocale: seedContent.settings.defaultLocale === 'zh-CN' ? 'en-GB' as const : 'zh-CN' as const,
+      },
+    };
+
+    expect(createContentFingerprint(operationalChange)).toBe(createContentFingerprint(seedContent));
+  });
 });

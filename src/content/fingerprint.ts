@@ -1,14 +1,26 @@
 import type { SeedContent } from '@/src/domain/types';
 
-function canonicalContent(content: SeedContent): SeedContent {
+function canonicalContent(content: SeedContent) {
   return {
-    settings: { ...content.settings },
+    settings: {
+      testVersion: content.settings.testVersion,
+      questionVersion: content.settings.questionVersion,
+      scoringVersion: content.settings.scoringVersion,
+      lowerThreshold: content.settings.lowerThreshold,
+      upperThreshold: content.settings.upperThreshold,
+      dynamicFollowUpEnabled: content.settings.dynamicFollowUpEnabled,
+    },
     questions: [...content.questions]
       .sort((left, right) => left.id.localeCompare(right.id, 'en', { numeric: true })),
     followUps: [...content.followUps]
       .sort((left, right) => left.dimension.localeCompare(right.dimension)),
     profiles: [...content.profiles]
-      .sort((left, right) => left.code.localeCompare(right.code)),
+      .sort((left, right) => left.code.localeCompare(right.code))
+      .map((profile) => {
+        const { published, ...resultDefiningProfile } = profile;
+        void published;
+        return resultDefiningProfile;
+      }),
   };
 }
 

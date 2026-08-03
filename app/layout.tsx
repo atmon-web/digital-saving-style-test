@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 
-import { readRequestLocale } from '@/src/lib/i18n/request-locale';
+import { loadRequestContent } from '@/src/content/load-request-content';
 
 import './globals.css';
 
@@ -14,7 +14,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const locale = await readRequestLocale();
+  const { locale } = await loadRequestContent();
 
   return (
     <html lang={locale} className="h-full antialiased">
