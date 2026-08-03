@@ -134,6 +134,16 @@ interface FilterQuery {
   maybeSingle(): PromiseLike<QueryResult<Record<string, unknown> | null>>;
 }
 
+interface RowsQuery extends PromiseLike<QueryResult<Record<string, unknown>[] | null>> {
+  eq(column: string, value: string): RowsQuery;
+  in(column: string, values: string[]): RowsQuery;
+}
+
+interface PublicationTarget {
+  id: string;
+  code: string;
+}
+
 async function reconcileDraftImagePaths(
   client: ProfileActionClient,
   code: string,
@@ -158,30 +168,71 @@ async function reconcileDraftImagePaths(
   }
 }
 
-async function reconcilePublishedProfileVersion(
+function publicationTargets(
+  rows: Record<string, unknown>[] | null,
+  version: string,
+  status: 'draft' | 'published',
+): PublicationTarget[] | null {
+  if (!rows || rows.length !== RESULT_CODES.length) return null;
+  const ids = new Set<string>();
+  const codes = new Set<string>();
+  const targets: PublicationTarget[] = [];
+  for (const row of rows) {
+    if (
+      typeof row.id !== 'string'
+      || typeof row.code !== 'string'
+      || row.content_version !== version
+      || row.status !== status
+      || !RESULT_CODES.includes(row.code as (typeof RESULT_CODES)[number])
+    ) return null;
+    ids.add(row.id);
+    codes.add(row.code);
+    targets.push({ id: row.id, code: row.code });
+  }
+  return ids.size === RESULT_CODES.length
+    && codes.size === RESULT_CODES.length
+    && RESULT_CODES.every((code) => codes.has(code))
+    ? targets
+    : null;
+}
+
+async function capturePublicationTargets(
   client: ProfileActionClient,
   version: string,
+): Promise<PublicationTarget[] | null> {
+  try {
+    const query = client.from('saving_profiles')
+      .select('id, code, content_version, status') as RowsQuery;
+    const response = await query.eq('content_version', version).eq('status', 'draft');
+    if (response.error) return null;
+    return publicationTargets(response.data, version, 'draft');
+  } catch {
+    return null;
+  }
+}
+
+async function reconcilePublishedTargets(
+  client: ProfileActionClient,
+  version: string,
+  targets: PublicationTarget[],
 ): Promise<boolean> {
   try {
+    const query = client.from('saving_profiles')
+      .select('id, code, content_version, status') as RowsQuery;
     const [profileResponse, settingsResponse] = await Promise.all([
-      client.from('published_saving_profiles').select('code, content_version') as PromiseLike<
-        QueryResult<Record<string, unknown>[] | null>
-      >,
+      query.in('id', targets.map((target) => target.id)),
       client.from('published_test_settings').select('test_version') as PromiseLike<
         QueryResult<Record<string, unknown>[] | null>
       >,
     ]);
     if (profileResponse.error || settingsResponse.error) return false;
-    const profiles = profileResponse.data;
     const settings = settingsResponse.data;
-    if (!profiles || profiles.length !== RESULT_CODES.length || !settings || settings.length !== 1) {
+    const published = publicationTargets(profileResponse.data, version, 'published');
+    if (!published || !settings || settings.length !== 1 || settings[0].test_version !== version) {
       return false;
     }
-    const codes = new Set(profiles.map((row) => row.code));
-    return settings[0].test_version === version
-      && codes.size === RESULT_CODES.length
-      && RESULT_CODES.every((code) => codes.has(code))
-      && profiles.every((row) => row.content_version === version);
+    const expected = new Map(targets.map((target) => [target.id, target.code]));
+    return published.every((target) => expected.get(target.id) === target.code);
   } catch {
     return false;
   }
@@ -292,6 +343,11 @@ export async function publishProfile(
     };
   }
 
+  const targets = await capturePublicationTargets(client, parsed.data.version);
+  if (!targets) {
+    return databaseError('A complete 16-profile draft could not be confirmed. Reload the profile list before publishing.');
+  }
+
   try {
     const { error } = await client.rpc('publish_saving_profile_version', {
       p_content_version: parsed.data.version,
@@ -300,7 +356,7 @@ export async function publishProfile(
       return databaseError('Publication failed. The current public profile set was not changed. Ensure this draft version contains all 16 profiles.');
     }
   } catch {
-    const reconciled = await reconcilePublishedProfileVersion(client, parsed.data.version);
+    const reconciled = await reconcilePublishedTargets(client, parsed.data.version, targets);
     if (!reconciled) {
       return databaseError('The publication outcome is unknown. Reload the profile list to confirm the current public version before retrying.');
     }

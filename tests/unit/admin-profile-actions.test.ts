@@ -10,6 +10,28 @@ import {
 } from '@/src/features/admin/profiles/actions';
 import { MAX_PROFILE_IMAGE_BYTES } from '@/src/features/admin/profiles/profile-schema';
 
+const PROFILE_CODES = [
+  'AAAA', 'AAAB', 'AABA', 'AABB', 'ABAA', 'ABAB', 'ABBA', 'ABBB',
+  'BAAA', 'BAAB', 'BABA', 'BABB', 'BBAA', 'BBAB', 'BBBA', 'BBBB',
+] as const;
+
+function targetRows(status: 'draft' | 'published') {
+  return PROFILE_CODES.map((code, index) => ({
+    id: `target-${index + 1}`,
+    code,
+    content_version: 'v2',
+    status,
+  }));
+}
+
+function publishForm(): FormData {
+  const form = new FormData();
+  form.set('code', 'AAAA');
+  form.set('version', 'v2');
+  form.set('acknowledgeCompleteVersion', 'true');
+  return form;
+}
+
 function validProfileForm(): FormData {
   const form = new FormData();
   form.set('code', 'AAAA');
@@ -39,13 +61,30 @@ function actionDependencies(overrides: Partial<ProfileActionDependencies> = {}) 
   const draftEq = vi.fn();
   const draftQuery = { eq: draftEq, maybeSingle: draftMaybeSingle };
   draftEq.mockReturnValue(draftQuery);
+  const publicationRows = vi.fn().mockResolvedValue({ data: targetRows('draft'), error: null });
+  const publicationQuery = () => {
+    const query: {
+      eq: ReturnType<typeof vi.fn>;
+      in: ReturnType<typeof vi.fn>;
+      then: PromiseLike<unknown>['then'];
+    } = {
+      eq: vi.fn(),
+      in: vi.fn(),
+      then: (onFulfilled, onRejected) => publicationRows().then(onFulfilled, onRejected),
+    };
+    query.eq.mockReturnValue(query);
+    query.in.mockReturnValue(query);
+    return query;
+  };
   const publishedProfiles = vi.fn().mockResolvedValue({ data: [], error: null });
   const publishedSettings = vi.fn().mockResolvedValue({ data: [], error: null });
   const client = {
     rpc,
     from: vi.fn((table: string) => ({
       select: table === 'saving_profiles'
-        ? vi.fn(() => draftQuery)
+        ? vi.fn((columns: string) => columns.includes('original_image_path')
+          ? draftQuery
+          : publicationQuery())
         : table === 'published_saving_profiles' ? publishedProfiles : publishedSettings,
     })),
     storage: { from: vi.fn(() => ({ upload, remove })) },
@@ -63,7 +102,7 @@ function actionDependencies(overrides: Partial<ProfileActionDependencies> = {}) 
   };
   return {
     dependencies, client, rpc, upload, remove,
-    draftMaybeSingle, publishedProfiles, publishedSettings,
+    draftMaybeSingle, publicationRows, publishedProfiles, publishedSettings,
   };
 }
 
@@ -118,12 +157,8 @@ describe('profile draft actions', () => {
 
   it('publishes only through the complete-version transaction and attributes the current admin', async () => {
     const { dependencies, rpc } = actionDependencies();
-    const form = new FormData();
-    form.set('code', 'AAAA');
-    form.set('version', 'v2');
-    form.set('acknowledgeCompleteVersion', 'true');
 
-    await expect(publishProfile(null, form, dependencies)).resolves.toEqual({
+    await expect(publishProfile(null, publishForm(), dependencies)).resolves.toEqual({
       status: 'success',
       message: 'All 16 profiles in v2 are now public.',
     });
@@ -134,27 +169,85 @@ describe('profile draft actions', () => {
     expect(dependencies.revalidate).toHaveBeenCalledWith('/result/[resultCode]', 'page');
   });
 
-  it('reports success when a thrown publish response reconciles to a complete compatible public set', async () => {
-    const { dependencies, rpc, publishedProfiles, publishedSettings } = actionDependencies();
-    rpc.mockRejectedValue(new Error('response lost'));
+  it('does not confuse an old same-version public set with a publish that threw before execution', async () => {
+    const { dependencies, rpc, publicationRows, publishedProfiles, publishedSettings } = actionDependencies();
+    rpc.mockRejectedValue(new Error('request never reached the database'));
+    publicationRows
+      .mockResolvedValueOnce({ data: targetRows('draft'), error: null })
+      .mockResolvedValueOnce({ data: targetRows('draft'), error: null });
     publishedProfiles.mockResolvedValue({
-      data: [
-        'AAAA', 'AAAB', 'AABA', 'AABB', 'ABAA', 'ABAB', 'ABBA', 'ABBB',
-        'BAAA', 'BAAB', 'BABA', 'BABB', 'BBAA', 'BBAB', 'BBBA', 'BBBB',
-      ].map((code) => ({ code, content_version: 'v2' })),
+      data: PROFILE_CODES.map((code) => ({ code, content_version: 'v2' })),
       error: null,
     });
     publishedSettings.mockResolvedValue({ data: [{ test_version: 'v2' }], error: null });
-    const form = new FormData();
-    form.set('code', 'AAAA');
-    form.set('version', 'v2');
-    form.set('acknowledgeCompleteVersion', 'true');
 
-    await expect(publishProfile(null, form, dependencies)).resolves.toEqual({
+    await expect(publishProfile(null, publishForm(), dependencies)).resolves.toMatchObject({
+      status: 'error',
+      message: expect.stringMatching(/outcome is unknown.*reload/i),
+    });
+    expect(dependencies.revalidate).not.toHaveBeenCalled();
+  });
+
+  it('reports success only when every captured target ID became published after response loss', async () => {
+    const { dependencies, rpc, publicationRows, publishedSettings } = actionDependencies();
+    rpc.mockRejectedValue(new Error('response lost after commit'));
+    publicationRows
+      .mockResolvedValueOnce({ data: targetRows('draft'), error: null })
+      .mockResolvedValueOnce({ data: targetRows('published'), error: null });
+    publishedSettings.mockResolvedValue({ data: [{ test_version: 'v2' }], error: null });
+
+    await expect(publishProfile(null, publishForm(), dependencies)).resolves.toEqual({
       status: 'success',
       message: 'All 16 profiles in v2 are now public.',
     });
     expect(dependencies.revalidate).toHaveBeenCalledWith('/result/[resultCode]', 'page');
+  });
+
+  it.each([
+    ['incomplete', targetRows('published').slice(0, 15)],
+    ['mismatched', targetRows('published').map((row, index) => index === 0 ? { ...row, id: 'different-id' } : row)],
+  ])('reports unknown when the post-throw target ID set is %s', async (_case, reconciledRows) => {
+    const { dependencies, rpc, publicationRows, publishedProfiles, publishedSettings } = actionDependencies();
+    rpc.mockRejectedValue(new Error('response lost'));
+    publicationRows
+      .mockResolvedValueOnce({ data: targetRows('draft'), error: null })
+      .mockResolvedValueOnce({ data: reconciledRows, error: null });
+    publishedProfiles.mockResolvedValue({
+      data: PROFILE_CODES.map((code) => ({ code, content_version: 'v2' })),
+      error: null,
+    });
+    publishedSettings.mockResolvedValue({ data: [{ test_version: 'v2' }], error: null });
+
+    await expect(publishProfile(null, publishForm(), dependencies)).resolves.toMatchObject({
+      status: 'error',
+      message: expect.stringMatching(/outcome is unknown.*reload/i),
+    });
+    expect(dependencies.revalidate).not.toHaveBeenCalled();
+  });
+
+  it('rejects an incomplete preflight target set before invoking the publish RPC', async () => {
+    const { dependencies, rpc, publicationRows } = actionDependencies();
+    publicationRows.mockResolvedValue({ data: targetRows('draft').slice(0, 15), error: null });
+
+    await expect(publishProfile(null, publishForm(), dependencies)).resolves.toMatchObject({
+      status: 'error',
+      message: expect.stringMatching(/complete 16-profile draft.*reload/i),
+    });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('keeps an explicit publish RPC rejection as a known failure without reconciling success', async () => {
+    const { dependencies, rpc, publicationRows } = actionDependencies();
+    rpc.mockResolvedValue({ data: null, error: { message: 'transaction rejected' } });
+    publicationRows
+      .mockResolvedValueOnce({ data: targetRows('draft'), error: null })
+      .mockResolvedValueOnce({ data: targetRows('published'), error: null });
+
+    await expect(publishProfile(null, publishForm(), dependencies)).resolves.toMatchObject({
+      status: 'error',
+      message: expect.stringMatching(/current public profile set was not changed/i),
+    });
+    expect(dependencies.revalidate).not.toHaveBeenCalled();
   });
 
   it('reports an unknown outcome after a thrown publish response cannot be reconciled', async () => {
@@ -162,12 +255,7 @@ describe('profile draft actions', () => {
     rpc.mockRejectedValue(new Error('response lost'));
     publishedProfiles.mockResolvedValue({ data: [{ code: 'AAAA', content_version: 'v1' }], error: null });
     publishedSettings.mockRejectedValue(new Error('query unavailable'));
-    const form = new FormData();
-    form.set('code', 'AAAA');
-    form.set('version', 'v2');
-    form.set('acknowledgeCompleteVersion', 'true');
-
-    await expect(publishProfile(null, form, dependencies)).resolves.toMatchObject({
+    await expect(publishProfile(null, publishForm(), dependencies)).resolves.toMatchObject({
       status: 'error',
       message: expect.stringMatching(/outcome is unknown.*reload/i),
     });
@@ -175,22 +263,14 @@ describe('profile draft actions', () => {
   });
 
   it('does not reconcile a complete published profile set against incompatible published settings', async () => {
-    const { dependencies, rpc, publishedProfiles, publishedSettings } = actionDependencies();
+    const { dependencies, rpc, publicationRows, publishedSettings } = actionDependencies();
     rpc.mockRejectedValue(new Error('response lost'));
-    publishedProfiles.mockResolvedValue({
-      data: [
-        'AAAA', 'AAAB', 'AABA', 'AABB', 'ABAA', 'ABAB', 'ABBA', 'ABBB',
-        'BAAA', 'BAAB', 'BABA', 'BABB', 'BBAA', 'BBAB', 'BBBA', 'BBBB',
-      ].map((code) => ({ code, content_version: 'v2' })),
-      error: null,
-    });
+    publicationRows
+      .mockResolvedValueOnce({ data: targetRows('draft'), error: null })
+      .mockResolvedValueOnce({ data: targetRows('published'), error: null });
     publishedSettings.mockResolvedValue({ data: [{ test_version: 'v1' }], error: null });
-    const form = new FormData();
-    form.set('code', 'AAAA');
-    form.set('version', 'v2');
-    form.set('acknowledgeCompleteVersion', 'true');
 
-    await expect(publishProfile(null, form, dependencies)).resolves.toMatchObject({
+    await expect(publishProfile(null, publishForm(), dependencies)).resolves.toMatchObject({
       status: 'error',
       message: expect.stringMatching(/outcome is unknown.*reload/i),
     });
