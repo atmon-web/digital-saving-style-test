@@ -65,6 +65,7 @@ export interface AssessmentNavigator {
 interface AssessmentContextValue {
   content: SeedContent;
   session: AssessmentSession | null;
+  ready: boolean;
   locale: Locale;
   navigator: AssessmentNavigator;
   persistent: boolean;
@@ -228,6 +229,7 @@ export function AssessmentProvider({
   const value = useMemo<AssessmentContextValue>(() => ({
     content,
     session: usableSession,
+    ready,
     locale,
     navigator,
     persistent,
@@ -257,6 +259,7 @@ export function AssessmentProvider({
     nextQuestion,
     persistent,
     previousQuestion,
+    ready,
     safeIndex,
     selectAnswer,
     selectedValue,
@@ -475,8 +478,26 @@ function incompleteMessage(locale: Locale, navigator: AssessmentNavigator) {
   );
 }
 
+function restoringMessage(locale: Locale) {
+  return (
+    <main className="flex min-h-[70vh] items-center justify-center p-6 text-center">
+      <p role="status">
+        {locale === 'zh-CN' ? '正在恢复本地进度…' : 'Restoring your local progress…'}
+      </p>
+    </main>
+  );
+}
+
 export function FollowUpScreen() {
-  const { content, session, locale, navigator, switchLocale, answerFollowUp } = useAssessment();
+  const {
+    content,
+    session,
+    ready,
+    locale,
+    navigator,
+    switchLocale,
+    answerFollowUp,
+  } = useAssessment();
   const required = useMemo(() => {
     if (!session) return null;
     try {
@@ -494,6 +515,7 @@ export function FollowUpScreen() {
     if (session && required && !currentDimension) navigator.replace('/calculating');
   }, [currentDimension, navigator, required, session]);
 
+  if (!ready) return restoringMessage(locale);
   if (!session || required === null) return incompleteMessage(locale, navigator);
   if (!currentDimension) return null;
 
@@ -548,7 +570,7 @@ export function CalculatingScreen({
   resultStorage,
   delayMs = 1_200,
 }: CalculatingScreenProps) {
-  const { content, session, locale, navigator } = useAssessment();
+  const { content, session, ready, locale, navigator } = useAssessment();
   const navigated = useRef(false);
   const result = useMemo(() => {
     if (!session) return null;
@@ -586,6 +608,7 @@ export function CalculatingScreen({
     return () => window.clearTimeout(timeout);
   }, [delayMs, goToResult, locale, result, resultStorage, session]);
 
+  if (!ready) return restoringMessage(locale);
   if (!session || !result) return incompleteMessage(locale, navigator);
 
   return (

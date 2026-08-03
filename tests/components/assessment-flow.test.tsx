@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
+import { hydrateRoot, type Root } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -135,11 +136,11 @@ afterEach(() => {
 });
 
 describe('hydration-safe local restoration', () => {
-  it('keeps the server and first client render identical before restoring local storage', () => {
+  it('hydrates preparing markup without a recoverable error, then restores the saved question', async () => {
     const routeNavigator = navigator();
     const serverStore = storeWith();
     const restoredStore = storeWith(session({ currentIndex: 3, answers: { q4: 4 } }));
-    const markup = (store: SessionStore) => renderToString(
+    const assessment = (store: SessionStore) => (
       <AssessmentProvider
         content={seedContent}
         store={store}
@@ -148,14 +149,79 @@ describe('hydration-safe local restoration', () => {
         navigator={routeNavigator}
       >
         <AssessmentQuestionScreen />
-      </AssessmentProvider>,
+      </AssessmentProvider>
     );
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(assessment(serverStore));
+    document.body.append(container);
+    const recoverableErrors: unknown[] = [];
+    let root: Root | null = null;
 
-    const serverMarkup = markup(serverStore);
-    const firstClientMarkup = markup(restoredStore);
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, assessment(restoredStore), {
+          onRecoverableError: (error) => recoverableErrors.push(error),
+        });
+      });
 
-    expect(serverMarkup).toContain('正在准备题目');
-    expect(firstClientMarkup).toBe(serverMarkup);
+      expect(container).toHaveTextContent('4 / 24');
+      expect(container).toHaveTextContent('发现内容已经过时、重复或没有价值时');
+      expect(container.querySelector<HTMLInputElement>('input[value="4"]')).toBeChecked();
+      expect(recoverableErrors).toEqual([]);
+    } finally {
+      await act(async () => root?.unmount());
+      container.remove();
+    }
+  });
+
+  it.each([
+    ['follow-up', <FollowUpScreen key="follow-up" />, session({
+      answers: answersFor({ collection: 3, organization: 1, retention: 1, revisiting: 1 }),
+    }), '很长的灵感合集'],
+    ['calculating', <CalculatingScreen key="calculating" resultStorage={new MemoryStorage()} />, session({
+      answers: answersFor({ collection: 1, organization: 5, retention: 1, revisiting: 5 }),
+    }), '正在整理你的保存模式'],
+  ])('shows neutral restoring copy on %s before revealing restored content', async (
+    _route,
+    routeScreen,
+    restoredSession,
+    restoredCopy,
+  ) => {
+    const assessment = (store: SessionStore) => (
+      <AssessmentProvider
+        content={seedContent}
+        store={store}
+        initialLocale="zh-CN"
+        createSessionOnMount={false}
+        createQuestionOrder={orderedQuestionIds}
+        navigator={navigator()}
+      >
+        {routeScreen}
+      </AssessmentProvider>
+    );
+    const serverMarkup = renderToString(assessment(storeWith()));
+
+    expect(serverMarkup).toContain('正在恢复本地进度');
+    expect(serverMarkup).not.toContain('先完成核心题目');
+
+    const container = document.createElement('div');
+    container.innerHTML = serverMarkup;
+    document.body.append(container);
+    const recoverableErrors: unknown[] = [];
+    let root: Root | null = null;
+
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, assessment(storeWith(restoredSession)), {
+          onRecoverableError: (error) => recoverableErrors.push(error),
+        });
+      });
+      expect(container).toHaveTextContent(restoredCopy);
+      expect(recoverableErrors).toEqual([]);
+    } finally {
+      await act(async () => root?.unmount());
+      container.remove();
+    }
   });
 
   it('derives English initial content and the root html language from the request cookie', async () => {
@@ -187,6 +253,9 @@ describe('hydration-safe local restoration', () => {
 
   it.each([
     ['an old test version', session({ testVersion: 'v0' })],
+    ['the wrong number of active questions', session({
+      questionOrder: orderedQuestionIds().slice(0, 23),
+    })],
     ['a duplicate and missing active question', session({
       questionOrder: [...orderedQuestionIds().slice(0, 23), 'q1'],
     })],
