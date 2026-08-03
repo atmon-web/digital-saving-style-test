@@ -5,6 +5,7 @@ import type {
   ResultCode,
   ScoringDirection,
   Side,
+  TestSettings,
 } from './types';
 
 const DIMENSIONS = [
@@ -17,6 +18,13 @@ const DIMENSIONS = [
 const QUESTIONS_PER_DIMENSION = 6;
 const LOWER_THRESHOLD = 2.79;
 const UPPER_THRESHOLD = 3.21;
+
+export type ScoringThresholds = Pick<TestSettings, 'lowerThreshold' | 'upperThreshold'>;
+
+const DEFAULT_THRESHOLDS: ScoringThresholds = {
+  lowerThreshold: LOWER_THRESHOLD,
+  upperThreshold: UPPER_THRESHOLD,
+};
 
 export type AssessmentAnswers = Partial<Record<Question['id'], AnswerValue>>;
 export type FollowUpAnswers = Partial<Record<Dimension, Side>>;
@@ -82,9 +90,10 @@ export function calculateDimensionAverages(
 
 export function classifyAverage(
   average: number,
+  thresholds: ScoringThresholds = DEFAULT_THRESHOLDS,
 ): { side: Side | null; needsFollowUp: boolean } {
-  if (average <= LOWER_THRESHOLD) return { side: 'A', needsFollowUp: false };
-  if (average >= UPPER_THRESHOLD) return { side: 'B', needsFollowUp: false };
+  if (average <= thresholds.lowerThreshold) return { side: 'A', needsFollowUp: false };
+  if (average >= thresholds.upperThreshold) return { side: 'B', needsFollowUp: false };
   return { side: null, needsFollowUp: true };
 }
 
@@ -95,8 +104,9 @@ export function toPercentage(average: number): number {
 export function resolveDimension(
   average: number,
   followUp?: Side,
+  thresholds: ScoringThresholds = DEFAULT_THRESHOLDS,
 ): ResolvedDimension {
-  const classification = classifyAverage(average);
+  const classification = classifyAverage(average, thresholds);
   if (!classification.needsFollowUp) {
     return {
       average,
@@ -146,6 +156,7 @@ export function calculateTestResult(
   questions: Question[],
   answers: AssessmentAnswers,
   followUpAnswers: FollowUpAnswers = {},
+  thresholds: ScoringThresholds = DEFAULT_THRESHOLDS,
 ): TestResult {
   const averages = calculateDimensionAverages(questions, answers);
   const dimensions = {} as Record<Dimension, ResolvedDimension>;
@@ -154,6 +165,7 @@ export function calculateTestResult(
     dimensions[dimension] = resolveDimension(
       averages[dimension],
       followUpAnswers[dimension],
+      thresholds,
     );
   }
 

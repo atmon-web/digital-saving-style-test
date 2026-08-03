@@ -66,6 +66,19 @@ describe('classification and follow-up resolution', () => {
     expect(classifyAverage(3.21)).toEqual({ side: 'B', needsFollowUp: false });
   });
 
+  it('uses injected published thresholds instead of the v1 defaults', () => {
+    const publishedThresholds = { lowerThreshold: 2.5, upperThreshold: 2.9 };
+
+    expect(classifyAverage(3, publishedThresholds)).toEqual({
+      side: 'B',
+      needsFollowUp: false,
+    });
+    expect(resolveDimension(3, undefined, publishedThresholds)).toMatchObject({
+      side: 'B',
+      usedFollowUp: false,
+    });
+  });
+
   it('maps the five-point average to a rounded percentage', () => {
     expect(toPercentage(1)).toBe(0);
     expect(toPercentage(3)).toBe(50);
@@ -184,5 +197,22 @@ describe('complete assessment scoring', () => {
     expect(result.dimensions.organization.percentage).toBe(51);
     expect(result.dimensions.retention.percentage).toBe(49);
     expect(result.dimensions.revisiting.percentage).toBe(51);
+  });
+
+  it('calculates a complete result with injected published thresholds', () => {
+    const neutralAnswers = Object.fromEntries(
+      questions.map((question) => [question.id, 3 as AnswerValue]),
+    ) as AssessmentAnswers;
+
+    const result = calculateTestResult(
+      questions,
+      neutralAnswers,
+      {},
+      { lowerThreshold: 2.5, upperThreshold: 2.9 },
+    );
+
+    expect(result.code).toBe('BBBB');
+    expect(Object.values(result.dimensions).every((dimension) => !dimension.usedFollowUp))
+      .toBe(true);
   });
 });

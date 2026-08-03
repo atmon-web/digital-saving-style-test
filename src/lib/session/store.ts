@@ -14,6 +14,7 @@ export interface SessionStore {
   readonly persistent: boolean;
   read(): AssessmentSession | null;
   write(session: AssessmentSession): AssessmentSession;
+  replace(session: AssessmentSession): AssessmentSession;
   clear(): void;
   subscribe(listener: (incoming: AssessmentSession) => void): () => void;
 }
@@ -42,14 +43,16 @@ function browserBroadcastChannelFactory(): ((name: string) => SessionBroadcastCh
 
 function parseSession(value: unknown): AssessmentSession | null {
   const legacyCandidate = value && typeof value === 'object'
-    && !('questionVersion' in value)
-    && !('scoringVersion' in value)
     && 'testVersion' in value
     && typeof value.testVersion === 'string'
       ? {
           ...value,
-          questionVersion: value.testVersion,
-          scoringVersion: value.testVersion,
+          questionVersion: 'questionVersion' in value && value.questionVersion
+            ? value.questionVersion
+            : value.testVersion,
+          scoringVersion: 'scoringVersion' in value && value.scoringVersion
+            ? value.scoringVersion
+            : value.testVersion,
         }
       : value;
   const parsed = assessmentSessionSchema.safeParse(legacyCandidate);
@@ -168,7 +171,10 @@ export function createSessionStore(options: CreateSessionStoreOptions = {}): Ses
     if (incoming) notifyIfConflict(incoming);
   };
 
-  function write(session: AssessmentSession): AssessmentSession {
+  function writeSession(
+    session: AssessmentSession,
+    archivePrevious: boolean,
+  ): AssessmentSession {
     const validated = assessmentSessionSchema.parse(session);
     const previous = memorySession ?? readPersistentSession();
     const persisted = readPersistentSession();
@@ -195,7 +201,10 @@ export function createSessionStore(options: CreateSessionStoreOptions = {}): Ses
     if (storage && persistent) {
       try {
         const archiveCandidate = persisted ?? previous;
-        if (archiveCandidate && archiveCandidate.testVersion !== validated.testVersion) {
+        if (
+          archiveCandidate
+          && (archivePrevious || archiveCandidate.testVersion !== validated.testVersion)
+        ) {
           storage.setItem(`${SESSION_ARCHIVE_PREFIX}${now()}`, JSON.stringify(archiveCandidate));
         }
         storage.setItem(SESSION_STORAGE_KEY, JSON.stringify(validated));
@@ -207,6 +216,14 @@ export function createSessionStore(options: CreateSessionStoreOptions = {}): Ses
     broadcast(validated);
 
     return validated;
+  }
+
+  function write(session: AssessmentSession): AssessmentSession {
+    return writeSession(session, false);
+  }
+
+  function replace(session: AssessmentSession): AssessmentSession {
+    return writeSession(session, true);
   }
 
   function clear(): void {
@@ -251,6 +268,7 @@ export function createSessionStore(options: CreateSessionStoreOptions = {}): Ses
     },
     read,
     write,
+    replace,
     clear,
     subscribe,
   };

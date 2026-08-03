@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { createContentFingerprint } from '@/src/content/fingerprint';
 import { seedContent } from '@/src/content/seed';
 import { RESULT_CODES } from '@/src/domain/profile-mapping';
 import {
@@ -105,6 +106,7 @@ export interface ContentMetadata {
   source: 'supabase' | 'seed';
   degraded: boolean;
   version: ContentVersion;
+  fingerprint: string;
 }
 
 export type ContentBundle = SeedContent & ContentMetadata;
@@ -174,6 +176,7 @@ function seedBundle(): ContentBundle {
     source: 'seed',
     degraded: true,
     version: contentVersion(validatedSeed.settings),
+    fingerprint: createContentFingerprint(validatedSeed),
   };
 }
 
@@ -257,6 +260,7 @@ async function readRemoteBundle(client: PublishedContentClient): Promise<Content
     source: 'supabase',
     degraded: false,
     version: contentVersion(content.settings),
+    fingerprint: createContentFingerprint(content),
   };
 }
 
@@ -266,6 +270,7 @@ function selection<T>(bundle: ContentBundle, data: T): ContentSelection<T> {
     source: bundle.source,
     degraded: bundle.degraded,
     version: bundle.version,
+    fingerprint: bundle.fingerprint,
   };
 }
 

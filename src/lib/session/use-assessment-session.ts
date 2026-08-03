@@ -12,6 +12,7 @@ export interface CreateAssessmentSessionInput {
   testVersion: string;
   questionVersion: string;
   scoringVersion: string;
+  contentFingerprint: string;
   questionOrder: string[];
   locale: Locale;
 }
@@ -68,24 +69,36 @@ export function useAssessmentSession(
     return saved;
   }, [store]);
 
+  const buildNewSession = useCallback((input: CreateAssessmentSessionInput): AssessmentSession => ({
+    id: createId(),
+    testVersion: input.testVersion,
+    questionVersion: input.questionVersion,
+    scoringVersion: input.scoringVersion,
+    contentFingerprint: input.contentFingerprint,
+    questionOrder: [...input.questionOrder],
+    answers: {},
+    followUpAnswers: {},
+    currentIndex: 0,
+    locale: input.locale,
+    revision: 0,
+    updatedAt: now().toISOString(),
+  }), [createId, now]);
+
   const createNew = useCallback((input: CreateAssessmentSessionInput): AssessmentSession => {
-    const next: AssessmentSession = {
-      id: createId(),
-      testVersion: input.testVersion,
-      questionVersion: input.questionVersion,
-      scoringVersion: input.scoringVersion,
-      questionOrder: [...input.questionOrder],
-      answers: {},
-      followUpAnswers: {},
-      currentIndex: 0,
-      locale: input.locale,
-      revision: 0,
-      updatedAt: now().toISOString(),
-    };
+    const next = buildNewSession(input);
     writeLocale(input.locale);
     setConflict(null);
     return persist(next);
-  }, [createId, now, persist]);
+  }, [buildNewSession, persist]);
+
+  const replaceWithNew = useCallback((input: CreateAssessmentSessionInput): AssessmentSession => {
+    const next = store.replace(buildNewSession(input));
+    writeLocale(input.locale);
+    setConflict(null);
+    sessionRef.current = next;
+    setLocalSession(next);
+    return next;
+  }, [buildNewSession, store]);
 
   const updateSession = useCallback((
     update: (current: AssessmentSession) => AssessmentSession,
@@ -123,6 +136,10 @@ export function useAssessmentSession(
     return updateSession((current) => ({ ...current, locale }));
   }, [updateSession]);
 
+  const bindContentFingerprint = useCallback((contentFingerprint: string) => updateSession(
+    (current) => ({ ...current, contentFingerprint }),
+  ), [updateSession]);
+
   const reset = useCallback(() => {
     store.clear();
     sessionRef.current = null;
@@ -151,10 +168,12 @@ export function useAssessmentSession(
     persistent: store.persistent,
     conflict,
     createNew,
+    replaceWithNew,
     saveAnswer,
     saveFollowUpAnswer,
     moveTo,
     setLocale,
+    bindContentFingerprint,
     reset,
     acceptConflict,
     dismissConflict,

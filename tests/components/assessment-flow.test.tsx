@@ -6,8 +6,9 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import RootLayout from '@/app/layout';
+import { createContentFingerprint } from '@/src/content/fingerprint';
 import { seedContent } from '@/src/content/seed';
-import type { AnswerValue, Dimension } from '@/src/domain/types';
+import type { AnswerValue, Dimension, SeedContent } from '@/src/domain/types';
 import {
   AssessmentHomeScreen,
   AssessmentProvider,
@@ -108,16 +109,20 @@ function FlowHarness({
   initialSession,
   routeNavigator = navigator(),
   createSessionOnMount = true,
+  content = seedContent,
+  providedStore,
 }: {
   children: ReactNode;
   initialSession?: AssessmentSession;
   routeNavigator?: AssessmentNavigator;
   createSessionOnMount?: boolean;
+  content?: SeedContent;
+  providedStore?: SessionStore;
 }) {
   return (
     <AssessmentProvider
-      content={seedContent}
-      store={storeWith(initialSession)}
+      content={content}
+      store={providedStore ?? storeWith(initialSession)}
       initialLocale={initialSession?.locale ?? 'zh-CN'}
       createSessionOnMount={createSessionOnMount}
       createQuestionOrder={orderedQuestionIds}
@@ -469,6 +474,121 @@ describe('local-first introduction and follow-up routing', () => {
 
     await vi.waitFor(() => expect(routeNavigator.replace).toHaveBeenCalledWith('/calculating'));
   });
+
+  it('uses repository thresholds when deciding whether follow-ups are required', async () => {
+    const routeNavigator = navigator();
+    const content = {
+      ...seedContent,
+      settings: { ...seedContent.settings, lowerThreshold: 2.5, upperThreshold: 2.9 },
+    };
+    const completed = answersFor({ collection: 3, organization: 3, retention: 3, revisiting: 3 });
+    render(
+      <FlowHarness
+        content={content}
+        initialSession={session({
+          answers: completed,
+          contentFingerprint: createContentFingerprint(content),
+        })}
+        routeNavigator={routeNavigator}
+        createSessionOnMount={false}
+      >
+        <FollowUpScreen />
+      </FlowHarness>,
+    );
+
+    await vi.waitFor(() => expect(routeNavigator.replace).toHaveBeenCalledWith('/calculating'));
+  });
+});
+
+describe('content-bound session recovery', () => {
+  it('binds a compatible legacy seed session without archiving or losing answers', async () => {
+    const storage = new MemoryStorage();
+    const store = createSessionStore({
+      storage,
+      now: () => 1_786_320_000_001,
+      broadcastChannelFactory: null,
+    });
+    store.write(session({ answers: { q1: 4 } }));
+
+    render(
+      <FlowHarness providedStore={store} content={seedContent}>
+        <AssessmentQuestionScreen />
+      </FlowHarness>,
+    );
+
+    await screen.findByText('1 / 24');
+    expect(storage.getItem('digital-saving-style/session/archive/1786320000001')).toBeNull();
+    expect(store.read()).toMatchObject({
+      answers: { q1: 4 },
+      contentFingerprint: createContentFingerprint(seedContent),
+    });
+  });
+
+  it('archives and replaces a same-version remote session when seed fallback content differs', async () => {
+    const storage = new MemoryStorage();
+    const store = createSessionStore({
+      storage,
+      now: () => 1_786_320_000_002,
+      broadcastChannelFactory: null,
+    });
+    const remoteContent = {
+      ...seedContent,
+      questions: seedContent.questions.map((question) => question.id === 'q1'
+        ? { ...question, text: { ...question.text, enGB: 'Remote wording' } }
+        : question),
+    };
+    const remoteSession = session({
+      answers: { q1: 4 },
+      contentFingerprint: createContentFingerprint(remoteContent),
+    });
+    store.write(remoteSession);
+
+    render(
+      <FlowHarness providedStore={store} content={seedContent}>
+        <AssessmentQuestionScreen />
+      </FlowHarness>,
+    );
+
+    await screen.findByText('1 / 24');
+    expect(JSON.parse(storage.getItem(
+      'digital-saving-style/session/archive/1786320000002',
+    )!)).toEqual(remoteSession);
+    expect(store.read()).toMatchObject({
+      answers: {},
+      contentFingerprint: createContentFingerprint(seedContent),
+    });
+  });
+
+  it('archives a partially versioned legacy session that is not compatible', async () => {
+    const storage = new MemoryStorage();
+    const partialSession = session({ questionVersion: 'v0', answers: { q1: 5 } });
+    const rawPartial: Partial<AssessmentSession> = { ...partialSession };
+    delete rawPartial.scoringVersion;
+    delete rawPartial.contentFingerprint;
+    storage.setItem('digital-saving-style/session/v1', JSON.stringify(rawPartial));
+    const store = createSessionStore({
+      storage,
+      now: () => 1_786_320_000_003,
+      broadcastChannelFactory: null,
+    });
+
+    render(
+      <FlowHarness providedStore={store} content={seedContent}>
+        <AssessmentQuestionScreen />
+      </FlowHarness>,
+    );
+
+    await screen.findByText('1 / 24');
+    expect(JSON.parse(storage.getItem(
+      'digital-saving-style/session/archive/1786320000003',
+    )!)).toMatchObject({ questionVersion: 'v0', scoringVersion: 'v1', answers: { q1: 5 } });
+    expect(store.read()).toMatchObject({
+      questionVersion: 'v1',
+      scoringVersion: 'v1',
+      answers: {},
+      contentFingerprint: createContentFingerprint(seedContent),
+    });
+  });
 });
 
 describe('calculation transition', () => {
@@ -490,6 +610,10 @@ describe('calculation transition', () => {
     expect(screen.getByRole('status')).toHaveTextContent('正在整理你的保存模式');
     expect(JSON.parse(resultStorage.getItem(RESULT_SNAPSHOT_STORAGE_KEY)!)).toMatchObject({
       sessionId: 'session-1',
+      testVersion: 'v1',
+      questionVersion: 'v1',
+      scoringVersion: 'v1',
+      contentFingerprint: createContentFingerprint(seedContent),
       result: { code: 'ABAB' },
     });
     expect(routeNavigator.replace).not.toHaveBeenCalled();

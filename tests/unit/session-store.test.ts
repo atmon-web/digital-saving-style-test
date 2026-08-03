@@ -71,6 +71,7 @@ describe('assessment session lifecycle', () => {
         testVersion: 'v1',
         questionVersion: 'v1',
         scoringVersion: 'v1',
+        contentFingerprint: 'content-v1-test',
         questionOrder: ['q2', 'q1'],
         locale: 'zh-CN',
       });
@@ -80,6 +81,7 @@ describe('assessment session lifecycle', () => {
       testVersion: 'v1',
       questionVersion: 'v1',
       scoringVersion: 'v1',
+      contentFingerprint: 'content-v1-test',
       questionOrder: ['q2', 'q1'],
       answers: {},
       followUpAnswers: {},
@@ -107,6 +109,7 @@ describe('assessment session lifecycle', () => {
       testVersion: 'v1',
       questionVersion: 'v1',
       scoringVersion: 'v1',
+      contentFingerprint: 'content-v1-test',
       questionOrder: ['q2', 'q1'],
       answers: { q2: 4 },
       followUpAnswers: {},
@@ -134,6 +137,7 @@ describe('assessment session lifecycle', () => {
       testVersion: 'v1',
       questionVersion: 'v1',
       scoringVersion: 'v1',
+      contentFingerprint: 'content-v1-test',
       questionOrder: ['q1'],
       locale: 'zh-CN',
     }));
@@ -290,6 +294,7 @@ describe('resilient session storage', () => {
       testVersion: 'v1',
       questionVersion: 'v1',
       scoringVersion: 'v1',
+      contentFingerprint: 'content-v1-test',
       questionOrder: ['q1'],
       locale: 'en-GB',
     }));
@@ -299,6 +304,7 @@ describe('resilient session storage', () => {
       testVersion: 'v1',
       questionVersion: 'v1',
       scoringVersion: 'v1',
+      contentFingerprint: 'content-v1-test',
       questionOrder: ['q1'],
       answers: {},
       followUpAnswers: {},

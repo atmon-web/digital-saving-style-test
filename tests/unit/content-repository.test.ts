@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { seedContent } from '@/src/content/seed';
+import { createContentFingerprint } from '@/src/content/fingerprint';
 import {
   createContentRepository,
   type PublishedContentClient,
@@ -95,6 +96,8 @@ describe('public content repository', () => {
     expect(result.source).toBe('supabase');
     expect(result.degraded).toBe(false);
     expect(result.version).toEqual({ test: 'v1', question: 'v1', scoring: 'v1' });
+    expect(result.fingerprint).toBe(createContentFingerprint(result));
+    expect(result.fingerprint).not.toBe(createContentFingerprint(seedContent));
     expect(result.questions[0]?.text.enGB).toBe('Remote question');
   });
 

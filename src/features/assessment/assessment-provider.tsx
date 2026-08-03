@@ -12,6 +12,8 @@ import {
 } from 'react';
 
 import { CalmButton } from '@/src/components/ui/calm-button';
+import { createContentFingerprint } from '@/src/content/fingerprint';
+import { seedContent } from '@/src/content/seed';
 import { IllustrationFrame } from '@/src/components/ui/illustration-frame';
 import { LanguageSwitch } from '@/src/components/ui/language-switch';
 import type {
@@ -52,6 +54,9 @@ export const RESULT_SNAPSHOT_STORAGE_KEY = 'digital-saving-style/result/v1';
 export interface AssessmentResultSnapshot {
   sessionId: string;
   testVersion: string;
+  questionVersion: string;
+  scoringVersion: string;
+  contentFingerprint: string;
   locale: Locale;
   result: TestResult;
   createdAt: string;
@@ -100,7 +105,10 @@ function requiredFollowUps(content: SeedContent, session: AssessmentSession): Di
   if (!content.settings.dynamicFollowUpEnabled) return [];
 
   const averages = calculateDimensionAverages(content.questions, session.answers);
-  return DIMENSIONS.filter((dimension) => classifyAverage(averages[dimension]).needsFollowUp);
+  return DIMENSIONS.filter((dimension) => classifyAverage(
+    averages[dimension],
+    content.settings,
+  ).needsFollowUp);
 }
 
 export function AssessmentProvider({
@@ -119,18 +127,21 @@ export function AssessmentProvider({
     persistent,
     conflict,
     createNew,
+    replaceWithNew,
     saveAnswer,
     saveFollowUpAnswer,
     moveTo,
     setLocale,
+    bindContentFingerprint,
     acceptConflict: acceptIncomingConflict,
     dismissConflict,
-    reset,
   } = assessment;
   const [locale, setLocaleState] = useState<Locale>(
     () => initialLocale ?? content.settings.defaultLocale,
   );
   const createdOnMount = useRef(false);
+  const contentFingerprint = useMemo(() => createContentFingerprint(content), [content]);
+  const seedFingerprint = useMemo(() => createContentFingerprint(seedContent), []);
 
   const sessionIsCompatible = useMemo(() => {
     if (
@@ -138,6 +149,10 @@ export function AssessmentProvider({
       || session.testVersion !== content.settings.testVersion
       || session.questionVersion !== content.settings.questionVersion
       || session.scoringVersion !== content.settings.scoringVersion
+      || (
+        session.contentFingerprint !== contentFingerprint
+        && !(session.contentFingerprint === undefined && contentFingerprint === seedFingerprint)
+      )
     ) return false;
     const activeIds = content.questions
       .filter((question) => question.active)
@@ -146,25 +161,36 @@ export function AssessmentProvider({
     if (new Set(session.questionOrder).size !== activeIds.length) return false;
     const activeIdSet = new Set<string>(activeIds);
     return session.questionOrder.every((questionId) => activeIdSet.has(questionId));
-  }, [content.questions, content.settings, session]);
+  }, [content.questions, content.settings, contentFingerprint, seedFingerprint, session]);
   const usableSession = sessionIsCompatible ? session : null;
 
   const createNewSession = useCallback(() => createNew({
     testVersion: content.settings.testVersion,
     questionVersion: content.settings.questionVersion,
     scoringVersion: content.settings.scoringVersion,
+    contentFingerprint,
     questionOrder: createQuestionOrder(content.questions),
     locale,
-  }), [content.questions, content.settings, createNew, createQuestionOrder, locale]);
+  }), [content.questions, content.settings, contentFingerprint, createNew, createQuestionOrder, locale]);
+
+  const replaceSession = useCallback(() => replaceWithNew({
+    testVersion: content.settings.testVersion,
+    questionVersion: content.settings.questionVersion,
+    scoringVersion: content.settings.scoringVersion,
+    contentFingerprint,
+    questionOrder: createQuestionOrder(content.questions),
+    locale,
+  }), [content.questions, content.settings, contentFingerprint, createQuestionOrder, locale, replaceWithNew]);
 
   useEffect(() => {
     if (!ready) return;
     if (session && !sessionIsCompatible) {
-      reset();
-      if (createSessionOnMount) {
-        createdOnMount.current = true;
-        createNewSession();
-      }
+      createdOnMount.current = true;
+      replaceSession();
+      return;
+    }
+    if (session && sessionIsCompatible && !session.contentFingerprint) {
+      bindContentFingerprint(contentFingerprint);
       return;
     }
     if (!createSessionOnMount || session || createdOnMount.current) return;
@@ -174,7 +200,9 @@ export function AssessmentProvider({
     createNewSession,
     createSessionOnMount,
     ready,
-    reset,
+    bindContentFingerprint,
+    contentFingerprint,
+    replaceSession,
     session,
     sessionIsCompatible,
   ]);
@@ -578,16 +606,22 @@ export function CalculatingScreen({
   delayMs = 1_200,
 }: CalculatingScreenProps) {
   const { content, session, ready, locale, navigator } = useAssessment();
+  const contentFingerprint = useMemo(() => createContentFingerprint(content), [content]);
   const navigated = useRef(false);
   const result = useMemo(() => {
     if (!session) return null;
     try {
-      return calculateTestResult(content.questions, session.answers, session.followUpAnswers);
+      return calculateTestResult(
+        content.questions,
+        session.answers,
+        session.followUpAnswers,
+        content.settings,
+      );
     } catch (error) {
       if (error instanceof IncompleteAssessmentError) return null;
       throw error;
     }
-  }, [content.questions, session]);
+  }, [content.questions, content.settings, session]);
 
   const goToResult = useCallback(() => {
     if (!result || navigated.current) return;
@@ -601,6 +635,9 @@ export function CalculatingScreen({
     const snapshot: AssessmentResultSnapshot = {
       sessionId: session.id,
       testVersion: session.testVersion,
+      questionVersion: session.questionVersion,
+      scoringVersion: session.scoringVersion,
+      contentFingerprint,
       locale,
       result,
       createdAt: new Date().toISOString(),
@@ -613,7 +650,7 @@ export function CalculatingScreen({
 
     const timeout = window.setTimeout(goToResult, Math.max(0, Math.min(delayMs, 1_200)));
     return () => window.clearTimeout(timeout);
-  }, [delayMs, goToResult, locale, result, resultStorage, session]);
+  }, [contentFingerprint, delayMs, goToResult, locale, result, resultStorage, session]);
 
   if (!ready) return restoringMessage(locale);
   if (!session || !result) return incompleteMessage(locale, navigator);

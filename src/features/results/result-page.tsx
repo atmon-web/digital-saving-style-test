@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { CalmButton } from '@/src/components/ui/calm-button';
 import { LanguageSwitch } from '@/src/components/ui/language-switch';
+import { createContentFingerprint } from '@/src/content/fingerprint';
 import { seedContent } from '@/src/content/seed';
 import {
   localeSchema,
@@ -54,6 +55,9 @@ const resolvedDimensionSchema = z.object({
 const resultSnapshotSchema = z.object({
   sessionId: z.string().trim().min(1),
   testVersion: z.string().trim().min(1),
+  questionVersion: z.string().trim().min(1),
+  scoringVersion: z.string().trim().min(1),
+  contentFingerprint: z.string().trim().min(1),
   locale: localeSchema,
   result: z.object({
     code: resultCodeSchema,
@@ -71,23 +75,30 @@ const resultSnapshotSchema = z.object({
 function parseLocalResult(
   raw: string | null,
   resultCode: ResultCode,
-  testVersion: string,
+  content: SeedContent,
 ): TestResult | null {
   if (!raw) return null;
   try {
     const parsed = resultSnapshotSchema.safeParse(JSON.parse(raw));
     if (!parsed.success) return null;
     const snapshot = parsed.data;
-    if (snapshot.testVersion !== testVersion || snapshot.result.code !== resultCode) {
+    if (
+      snapshot.testVersion !== content.settings.testVersion
+      || snapshot.questionVersion !== content.settings.questionVersion
+      || snapshot.scoringVersion !== content.settings.scoringVersion
+      || snapshot.contentFingerprint !== createContentFingerprint(content)
+      || snapshot.result.code !== resultCode
+    ) {
       return null;
     }
     const dimensions = snapshot.result.dimensions;
     for (const dimension of DIMENSIONS) {
       const stored = dimensions[dimension];
-      const classification = classifyAverage(stored.average);
+      const classification = classifyAverage(stored.average, content.settings);
       const canonical = resolveDimension(
         stored.average,
         classification.needsFollowUp ? stored.side : undefined,
+        content.settings,
       );
       if (
         stored.side !== canonical.side
@@ -126,7 +137,7 @@ function browserResultStorage(): Storage | null {
 
 function useLocalResult(
   resultCode: ResultCode,
-  testVersion: string,
+  content: SeedContent,
   providedStorage?: Storage | null,
 ): TestResult | null {
   const readSnapshot = useCallback(() => {
@@ -147,8 +158,8 @@ function useLocalResult(
   }, [providedStorage]);
   const raw = useSyncExternalStore(subscribe, readSnapshot, () => null);
   return useMemo(
-    () => parseLocalResult(raw, resultCode, testVersion),
-    [raw, resultCode, testVersion],
+    () => parseLocalResult(raw, resultCode, content),
+    [raw, resultCode, content],
   );
 }
 
@@ -253,7 +264,7 @@ function ValidResultPage({
   resultStorage?: Storage | null;
   shareImage: typeof generateShareImage;
 }) {
-  const result = useLocalResult(resultCode, content.settings.testVersion, resultStorage);
+  const result = useLocalResult(resultCode, content, resultStorage);
   const profile = content.profiles.find((candidate) => candidate.code === resultCode)!;
   const neighbour = result
     ? content.profiles.find((candidate) => candidate.code === result.neighbourCode)

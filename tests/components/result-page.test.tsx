@@ -5,6 +5,7 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { seedContent } from '@/src/content/seed';
+import { createContentFingerprint } from '@/src/content/fingerprint';
 import { RESULT_SNAPSHOT_STORAGE_KEY } from '@/src/features/assessment/assessment-provider';
 import { ResultPage } from '@/src/features/results/result-page';
 
@@ -40,6 +41,9 @@ function personalisedSnapshot() {
   return {
     sessionId: 'session-1',
     testVersion: 'v1',
+    questionVersion: 'v1',
+    scoringVersion: 'v1',
+    contentFingerprint: createContentFingerprint(seedContent),
     locale: 'zh-CN',
     result: {
       code: 'ABAB',
@@ -81,13 +85,15 @@ describe('result page', () => {
         ? { ...profile, name: { ...profile.name, enGB: 'Remote Cloud Librarian' } }
         : profile),
     };
+    const snapshot = personalisedSnapshot();
+    snapshot.contentFingerprint = createContentFingerprint(content);
 
     render(
       <ResultPage
         content={content}
         resultCode="ABAB"
         initialLocale="en-GB"
-        resultStorage={personalisedStorage()}
+        resultStorage={personalisedStorage(snapshot)}
       />,
     );
 
@@ -241,6 +247,31 @@ describe('result page', () => {
     );
 
     expect(screen.getByText('完成测试以查看你的具体位置')).toBeInTheDocument();
+    expect(screen.queryAllByRole('meter')).toHaveLength(0);
+  });
+
+  it.each([
+    ['question version', (snapshot: ReturnType<typeof personalisedSnapshot>) => {
+      snapshot.questionVersion = 'v0';
+    }],
+    ['scoring version', (snapshot: ReturnType<typeof personalisedSnapshot>) => {
+      snapshot.scoringVersion = 'v0';
+    }],
+    ['content fingerprint', (snapshot: ReturnType<typeof personalisedSnapshot>) => {
+      snapshot.contentFingerprint = 'content-v1-stale';
+    }],
+  ])('uses the generic state for a stale %s snapshot', (_label, mutate) => {
+    const snapshot = personalisedSnapshot();
+    mutate(snapshot);
+
+    render(
+      <ResultPage
+        resultCode="ABAB"
+        initialLocale="zh-CN"
+        resultStorage={personalisedStorage(snapshot)}
+      />,
+    );
+
     expect(screen.queryAllByRole('meter')).toHaveLength(0);
   });
 
