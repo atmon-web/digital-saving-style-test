@@ -1,0 +1,131 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import type { AnswerValue, Dimension, Locale, Side } from '@/src/domain/types';
+import { writeLocale } from '@/src/lib/i18n';
+
+import { createSessionStore, type SessionStore } from './store';
+import type { AssessmentSession } from './types';
+
+export interface CreateAssessmentSessionInput {
+  testVersion: string;
+  questionOrder: string[];
+  locale: Locale;
+}
+
+export interface AssessmentSessionAdapters {
+  createId?: () => string;
+  now?: () => Date;
+}
+
+function createSessionId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+export function useAssessmentSession(
+  providedStore?: SessionStore,
+  adapters: AssessmentSessionAdapters = {},
+) {
+  const [store] = useState(() => providedStore ?? createSessionStore());
+  const [session, setSession] = useState<AssessmentSession | null>(() => store.read());
+  const [conflict, setConflict] = useState<AssessmentSession | null>(null);
+  const sessionRef = useRef(session);
+  const [createId] = useState<() => string>(() => adapters.createId ?? createSessionId);
+  const [now] = useState<() => Date>(() => adapters.now ?? (() => new Date()));
+
+  useEffect(() => store.subscribe(setConflict), [store]);
+
+  const persist = useCallback((next: AssessmentSession): AssessmentSession => {
+    const saved = store.write(next);
+    sessionRef.current = saved;
+    setSession(saved);
+    return saved;
+  }, [store]);
+
+  const createNew = useCallback((input: CreateAssessmentSessionInput): AssessmentSession => {
+    const next: AssessmentSession = {
+      id: createId(),
+      testVersion: input.testVersion,
+      questionOrder: [...input.questionOrder],
+      answers: {},
+      followUpAnswers: {},
+      currentIndex: 0,
+      locale: input.locale,
+      revision: 0,
+      updatedAt: now().toISOString(),
+    };
+    writeLocale(input.locale);
+    setConflict(null);
+    return persist(next);
+  }, [createId, now, persist]);
+
+  const updateSession = useCallback((
+    update: (current: AssessmentSession) => AssessmentSession,
+  ): AssessmentSession | null => {
+    const current = sessionRef.current;
+    if (!current) return null;
+
+    return persist({
+      ...update(current),
+      revision: current.revision + 1,
+      updatedAt: now().toISOString(),
+    });
+  }, [now, persist]);
+
+  const saveAnswer = useCallback((questionId: string, answer: AnswerValue) => updateSession(
+    (current) => ({
+      ...current,
+      answers: { ...current.answers, [questionId]: answer },
+    }),
+  ), [updateSession]);
+
+  const saveFollowUpAnswer = useCallback((dimension: Dimension, side: Side) => updateSession(
+    (current) => ({
+      ...current,
+      followUpAnswers: { ...current.followUpAnswers, [dimension]: side },
+    }),
+  ), [updateSession]);
+
+  const moveTo = useCallback((currentIndex: number) => updateSession(
+    (current) => ({ ...current, currentIndex }),
+  ), [updateSession]);
+
+  const setLocale = useCallback((locale: Locale) => {
+    writeLocale(locale);
+    return updateSession((current) => ({ ...current, locale }));
+  }, [updateSession]);
+
+  const reset = useCallback(() => {
+    store.clear();
+    sessionRef.current = null;
+    setSession(null);
+    setConflict(null);
+  }, [store]);
+
+  const acceptConflict = useCallback(() => {
+    if (!conflict) return null;
+    const accepted = persist(conflict);
+    setConflict(null);
+    return accepted;
+  }, [conflict, persist]);
+
+  const dismissConflict = useCallback(() => setConflict(null), []);
+
+  return {
+    session,
+    persistent: store.persistent,
+    conflict,
+    createNew,
+    saveAnswer,
+    saveFollowUpAnswer,
+    moveTo,
+    setLocale,
+    reset,
+    acceptConflict,
+    dismissConflict,
+  };
+}
