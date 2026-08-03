@@ -51,6 +51,22 @@ body {
   background: var(--sage);
 }
 
+.result-meter {
+  accent-color: var(--sage);
+}
+
+.result-meter::-webkit-meter-bar {
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.result-meter::-webkit-meter-optimum-value,
+.result-meter::-webkit-meter-suboptimum-value,
+.result-meter::-webkit-meter-even-less-good-value {
+  background: var(--sage);
+}
+
 @keyframes calm-breathe {
   0%, 100% { transform: scale(0.96) rotate(-3deg); }
   50% { transform: scale(1.04) rotate(3deg); }

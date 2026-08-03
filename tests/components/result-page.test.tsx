@@ -1,0 +1,215 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { hydrateRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { RESULT_SNAPSHOT_STORAGE_KEY } from '@/src/features/assessment/assessment-provider';
+import { ResultPage } from '@/src/features/results/result-page';
+
+class MemoryStorage implements Storage {
+  readonly #values = new Map<string, string>();
+
+  get length(): number {
+    return this.#values.size;
+  }
+
+  clear(): void {
+    this.#values.clear();
+  }
+
+  getItem(key: string): string | null {
+    return this.#values.get(key) ?? null;
+  }
+
+  key(index: number): string | null {
+    return [...this.#values.keys()][index] ?? null;
+  }
+
+  removeItem(key: string): void {
+    this.#values.delete(key);
+  }
+
+  setItem(key: string, value: string): void {
+    this.#values.set(key, value);
+  }
+}
+
+function personalisedStorage(): Storage {
+  const storage = new MemoryStorage();
+  storage.setItem(RESULT_SNAPSHOT_STORAGE_KEY, JSON.stringify({
+    sessionId: 'session-1',
+    testVersion: 'v1',
+    locale: 'zh-CN',
+    result: {
+      code: 'ABAB',
+      neighbourCode: 'BBAB',
+      dimensions: {
+        collection: { average: 2.96, side: 'A', percentage: 49, usedFollowUp: true },
+        organization: { average: 4.2, side: 'B', percentage: 80, usedFollowUp: false },
+        retention: { average: 1.8, side: 'A', percentage: 20, usedFollowUp: false },
+        revisiting: { average: 4.6, side: 'B', percentage: 90, usedFollowUp: false },
+      },
+    },
+    createdAt: '2026-08-03T00:00:00.000Z',
+  }));
+  return storage;
+}
+
+afterEach(() => {
+  cleanup();
+  document.documentElement.lang = 'en';
+  document.cookie = 'digital-saving-style-locale=; Max-Age=0; Path=/';
+});
+
+describe('result page', () => {
+  it('shows the complete personalised profile and calculated neighbour', async () => {
+    render(
+      <ResultPage
+        resultCode="ABAB"
+        initialLocale="zh-CN"
+        resultStorage={personalisedStorage()}
+      />,
+    );
+
+    const profileImage = await screen.findByRole('img', { name: /云端图书馆长/ });
+    expect(profileImage).toHaveStyle({ objectFit: 'contain' });
+    expect(profileImage).toHaveAttribute('loading', 'eager');
+    expect(screen.getByRole('heading', { name: '云端图书馆长' })).toBeInTheDocument();
+    expect(screen.getByText('Cloud Librarian')).toBeInTheDocument();
+
+    expect(screen.getByRole('meter', { name: '收集' })).toHaveAttribute('aria-valuenow', '49');
+    expect(screen.getByRole('meter', { name: '整理' })).toHaveAttribute('aria-valuenow', '80');
+    expect(screen.getByRole('meter', { name: '留存' })).toHaveAttribute('aria-valuenow', '20');
+    expect(screen.getByRole('meter', { name: '重访' })).toHaveAttribute('aria-valuenow', '90');
+    expect(screen.getAllByText('精选收集').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('广泛收集').length).toBeGreaterThan(0);
+
+    const strengths = screen.getByRole('region', { name: '你的优势' });
+    const challenges = screen.getByRole('region', { name: '可能的挑战' });
+    expect(within(strengths).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(challenges).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getByRole('region', { name: '一个小建议' })).toHaveTextContent('“常用”标签');
+
+    expect(screen.getByText('你也有一点像……')).toBeInTheDocument();
+    expect(screen.getByText('知识花园主')).toBeInTheDocument();
+    const neighbourImage = screen.getByRole('img', { name: /知识花园主/ });
+    expect(neighbourImage).toHaveAttribute('loading', 'lazy');
+
+    const shareCard = document.querySelector<HTMLElement>('[data-result-code="ABAB"]');
+    expect(shareCard).toHaveStyle({ width: '1080px', height: '1350px' });
+    expect(shareCard).toHaveTextContent('云端图书馆长');
+    expect(shareCard).toHaveTextContent('49%');
+    expect(shareCard).toHaveTextContent('这是一份关于数字习惯的轻松探索，不是医学或心理诊断。');
+
+    fireEvent.error(profileImage);
+    fireEvent.error(neighbourImage);
+    const profileFallback = screen.getByRole('img', { name: /云端图书馆长/ });
+    const neighbourFallback = screen.getByRole('img', { name: /知识花园主/ });
+    expect(profileFallback.tagName).toBe('DIV');
+    expect(neighbourFallback.tagName).toBe('DIV');
+    expect(within(profileFallback).getByText('ABAB')).toBeInTheDocument();
+    expect(within(neighbourFallback).getByText('BBAB')).toBeInTheDocument();
+  });
+
+  it('keeps the calculated percentages unchanged when the language changes', async () => {
+    const user = userEvent.setup();
+    render(
+      <ResultPage
+        resultCode="ABAB"
+        initialLocale="zh-CN"
+        resultStorage={personalisedStorage()}
+      />,
+    );
+
+    await screen.findByRole('meter', { name: '收集' });
+    await user.click(screen.getByRole('button', { name: 'English' }));
+
+    expect(screen.getByRole('heading', { name: 'Cloud Librarian' })).toBeInTheDocument();
+    expect(screen.getByText('云端图书馆长')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Cloud Librarian/ })).toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: 'Collecting' })).toHaveAttribute('aria-valuenow', '49');
+    expect(screen.getByRole('meter', { name: 'Organising' })).toHaveAttribute('aria-valuenow', '80');
+    expect(screen.getByRole('meter', { name: 'Retaining' })).toHaveAttribute('aria-valuenow', '20');
+    expect(screen.getByRole('meter', { name: 'Revisiting' })).toHaveAttribute('aria-valuenow', '90');
+  });
+
+  it('shows generic content for a valid shared code without inventing scale values', () => {
+    render(
+      <ResultPage
+        resultCode="ABAB"
+        initialLocale="zh-CN"
+        resultStorage={new MemoryStorage()}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: '云端图书馆长' })).toBeInTheDocument();
+    expect(screen.getByText('完成测试以查看你的具体位置')).toBeInTheDocument();
+    expect(screen.queryAllByRole('meter')).toHaveLength(0);
+    expect(screen.queryByText('你也有一点像……')).not.toBeInTheDocument();
+  });
+
+  it('shows a friendly not-found state for an invalid result code', () => {
+    render(
+      <ResultPage
+        resultCode="ZZZZ"
+        initialLocale="zh-CN"
+        resultStorage={new MemoryStorage()}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: '没有找到这个结果' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '返回首页' })).toHaveAttribute('href', '/');
+    expect(screen.queryByRole('meter')).not.toBeInTheDocument();
+  });
+
+  it('keeps a rejected share visible and retryable', async () => {
+    const user = userEvent.setup();
+    const shareImage = vi.fn().mockResolvedValue({
+      ok: false,
+      retryable: true,
+      errorMessage: '分享没有完成。你可以重试，或在此设备上下载图片。',
+    });
+    render(
+      <ResultPage
+        resultCode="ABAB"
+        initialLocale="zh-CN"
+        resultStorage={personalisedStorage()}
+        shareImage={shareImage}
+      />,
+    );
+
+    await user.click(await screen.findByRole('button', { name: '分享或下载结果图' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('分享没有完成');
+    await user.click(screen.getByRole('button', { name: '重试' }));
+    expect(shareImage).toHaveBeenCalledTimes(2);
+  });
+
+  it('restores the local result after hydration without changing the server markup early', async () => {
+    const storage = personalisedStorage();
+    const result = (
+      <ResultPage resultCode="ABAB" initialLocale="zh-CN" resultStorage={storage} />
+    );
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(result);
+    document.body.append(container);
+    expect(container).toHaveTextContent('完成测试以查看你的具体位置');
+    expect(container.querySelector('meter')).toBeNull();
+
+    const recoverableErrors: unknown[] = [];
+    let root: Root | null = null;
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, result, {
+          onRecoverableError: (error) => recoverableErrors.push(error),
+        });
+      });
+
+      expect(container.querySelectorAll('meter')).toHaveLength(4);
+      expect(recoverableErrors).toEqual([]);
+    } finally {
+      await act(async () => root?.unmount());
+      container.remove();
+    }
+  });
+});
