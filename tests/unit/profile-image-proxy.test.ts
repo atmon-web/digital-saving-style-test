@@ -51,6 +51,35 @@ describe('published profile image delivery', () => {
     expect(response.headers.get('content-type')).toBe('image/jpeg');
   });
 
+  it('serves an exactly referenced original WebP while retaining published-only checks', async () => {
+    const deps = proxyDependencies({ original_image_path: 'original/AAAA/release.webp' });
+
+    const response = await servePublishedProfileImage(
+      new Request('https://example.test/profile-images/original/AAAA/release.webp'),
+      ['original', 'AAAA', 'release.webp'],
+      deps,
+    );
+
+    expect(deps.eq).toHaveBeenCalledWith('original_image_path', 'original/AAAA/release.webp');
+    expect(deps.download).toHaveBeenCalledWith('original/AAAA/release.webp');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('image/webp');
+  });
+
+  it('denies an unreferenced original WebP without attempting storage download', async () => {
+    const deps = proxyDependencies(null);
+
+    const response = await servePublishedProfileImage(
+      new Request('https://example.test/profile-images/original/AAAA/draft.webp'),
+      ['original', 'AAAA', 'draft.webp'],
+      deps,
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(deps.download).not.toHaveBeenCalled();
+  });
+
   it('returns an uncached 404 for a draft-only object even when the requester sends admin cookies', async () => {
     const deps = proxyDependencies(null);
     const request = new Request('https://example.test/profile-images/optimized/AAAA/draft.webp', {

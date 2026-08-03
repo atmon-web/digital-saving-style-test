@@ -35,8 +35,19 @@ function actionDependencies(overrides: Partial<ProfileActionDependencies> = {}) 
   const upload = vi.fn().mockResolvedValue({ error: null });
   const remove = vi.fn().mockResolvedValue({ error: null });
   const rpc = vi.fn().mockResolvedValue({ data: 'draft-id', error: null });
+  const draftMaybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+  const draftEq = vi.fn();
+  const draftQuery = { eq: draftEq, maybeSingle: draftMaybeSingle };
+  draftEq.mockReturnValue(draftQuery);
+  const publishedProfiles = vi.fn().mockResolvedValue({ data: [], error: null });
+  const publishedSettings = vi.fn().mockResolvedValue({ data: [], error: null });
   const client = {
     rpc,
+    from: vi.fn((table: string) => ({
+      select: table === 'saving_profiles'
+        ? vi.fn(() => draftQuery)
+        : table === 'published_saving_profiles' ? publishedProfiles : publishedSettings,
+    })),
     storage: { from: vi.fn(() => ({ upload, remove })) },
   };
   const dependencies: ProfileActionDependencies = {
@@ -50,7 +61,10 @@ function actionDependencies(overrides: Partial<ProfileActionDependencies> = {}) 
     revalidate: vi.fn(),
     ...overrides,
   };
-  return { dependencies, client, rpc, upload, remove };
+  return {
+    dependencies, client, rpc, upload, remove,
+    draftMaybeSingle, publishedProfiles, publishedSettings,
+  };
 }
 
 function uploadForm(file: File): FormData {
@@ -118,6 +132,69 @@ describe('profile draft actions', () => {
       p_content_version: 'v2',
     });
     expect(dependencies.revalidate).toHaveBeenCalledWith('/result/[resultCode]', 'page');
+  });
+
+  it('reports success when a thrown publish response reconciles to a complete compatible public set', async () => {
+    const { dependencies, rpc, publishedProfiles, publishedSettings } = actionDependencies();
+    rpc.mockRejectedValue(new Error('response lost'));
+    publishedProfiles.mockResolvedValue({
+      data: [
+        'AAAA', 'AAAB', 'AABA', 'AABB', 'ABAA', 'ABAB', 'ABBA', 'ABBB',
+        'BAAA', 'BAAB', 'BABA', 'BABB', 'BBAA', 'BBAB', 'BBBA', 'BBBB',
+      ].map((code) => ({ code, content_version: 'v2' })),
+      error: null,
+    });
+    publishedSettings.mockResolvedValue({ data: [{ test_version: 'v2' }], error: null });
+    const form = new FormData();
+    form.set('code', 'AAAA');
+    form.set('version', 'v2');
+    form.set('acknowledgeCompleteVersion', 'true');
+
+    await expect(publishProfile(null, form, dependencies)).resolves.toEqual({
+      status: 'success',
+      message: 'All 16 profiles in v2 are now public.',
+    });
+    expect(dependencies.revalidate).toHaveBeenCalledWith('/result/[resultCode]', 'page');
+  });
+
+  it('reports an unknown outcome after a thrown publish response cannot be reconciled', async () => {
+    const { dependencies, rpc, publishedProfiles, publishedSettings } = actionDependencies();
+    rpc.mockRejectedValue(new Error('response lost'));
+    publishedProfiles.mockResolvedValue({ data: [{ code: 'AAAA', content_version: 'v1' }], error: null });
+    publishedSettings.mockRejectedValue(new Error('query unavailable'));
+    const form = new FormData();
+    form.set('code', 'AAAA');
+    form.set('version', 'v2');
+    form.set('acknowledgeCompleteVersion', 'true');
+
+    await expect(publishProfile(null, form, dependencies)).resolves.toMatchObject({
+      status: 'error',
+      message: expect.stringMatching(/outcome is unknown.*reload/i),
+    });
+    expect(dependencies.revalidate).not.toHaveBeenCalled();
+  });
+
+  it('does not reconcile a complete published profile set against incompatible published settings', async () => {
+    const { dependencies, rpc, publishedProfiles, publishedSettings } = actionDependencies();
+    rpc.mockRejectedValue(new Error('response lost'));
+    publishedProfiles.mockResolvedValue({
+      data: [
+        'AAAA', 'AAAB', 'AABA', 'AABB', 'ABAA', 'ABAB', 'ABBA', 'ABBB',
+        'BAAA', 'BAAB', 'BABA', 'BABB', 'BBAA', 'BBAB', 'BBBA', 'BBBB',
+      ].map((code) => ({ code, content_version: 'v2' })),
+      error: null,
+    });
+    publishedSettings.mockResolvedValue({ data: [{ test_version: 'v1' }], error: null });
+    const form = new FormData();
+    form.set('code', 'AAAA');
+    form.set('version', 'v2');
+    form.set('acknowledgeCompleteVersion', 'true');
+
+    await expect(publishProfile(null, form, dependencies)).resolves.toMatchObject({
+      status: 'error',
+      message: expect.stringMatching(/outcome is unknown.*reload/i),
+    });
+    expect(dependencies.revalidate).not.toHaveBeenCalled();
   });
 });
 
@@ -217,10 +294,9 @@ describe('profile image uploads', () => {
     expect(remove).toHaveBeenCalledWith(['original/AAAA/20260803T060000000Z-unique-id.png']);
   });
 
-  it.each(['returned', 'thrown'])('cleans both new objects when the draft RPC is %s failure', async (mode) => {
+  it('cleans both new objects when the draft RPC explicitly returns an error', async () => {
     const { dependencies, rpc, remove } = actionDependencies();
-    if (mode === 'returned') rpc.mockResolvedValue({ data: null, error: { message: 'rejected' } });
-    else rpc.mockRejectedValue(new Error('network lost'));
+    rpc.mockResolvedValue({ data: null, error: { message: 'rejected' } });
     const file = new File([new Uint8Array([1, 2, 3])], 'avatar.png', { type: 'image/png' });
 
     await expect(uploadProfileImage(null, uploadForm(file), dependencies)).resolves.toMatchObject({
@@ -230,6 +306,45 @@ describe('profile image uploads', () => {
       'original/AAAA/20260803T060000000Z-unique-id.png',
       'optimized/AAAA/20260803T060000000Z-unique-id.webp',
     ]);
+  });
+
+  it('retains both objects when a thrown bind response reconciles to committed draft paths', async () => {
+    const { dependencies, rpc, remove, draftMaybeSingle } = actionDependencies();
+    rpc.mockRejectedValue(new Error('response lost after commit'));
+    draftMaybeSingle.mockResolvedValue({
+      data: {
+        original_image_path: 'original/AAAA/20260803T060000000Z-unique-id.png',
+        optimized_image_path: 'optimized/AAAA/20260803T060000000Z-unique-id.webp',
+      },
+      error: null,
+    });
+    const file = new File([new Uint8Array([1, 2, 3])], 'avatar.png', { type: 'image/png' });
+
+    await expect(uploadProfileImage(null, uploadForm(file), dependencies)).resolves.toEqual({
+      status: 'success',
+      message: 'Image uploaded.',
+      image: {
+        original: 'original/AAAA/20260803T060000000Z-unique-id.png',
+        optimized: 'optimized/AAAA/20260803T060000000Z-unique-id.webp',
+      },
+    });
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['rolled back', { data: { original_image_path: 'original/AAAA/prior.png', optimized_image_path: 'optimized/AAAA/prior.webp' }, error: null }],
+    ['query failed', { data: null, error: { message: 'query unavailable' } }],
+  ])('retains both objects with an unknown outcome when the bind response is lost and reconciliation %s', async (_case, reconciliation) => {
+    const { dependencies, rpc, remove, draftMaybeSingle } = actionDependencies();
+    rpc.mockRejectedValue(new Error('response lost'));
+    draftMaybeSingle.mockResolvedValue(reconciliation);
+    const file = new File([new Uint8Array([1, 2, 3])], 'avatar.png', { type: 'image/png' });
+
+    await expect(uploadProfileImage(null, uploadForm(file), dependencies)).resolves.toMatchObject({
+      status: 'error',
+      message: expect.stringMatching(/outcome is unknown.*assets.*retained/i),
+    });
+    expect(remove).not.toHaveBeenCalled();
   });
 
   it('reports cleanup failure and never includes a prior asset in the removal set', async () => {

@@ -46,7 +46,7 @@ export async function servePublishedProfileImage(
 ): Promise<Response> {
   const path = segments.join('/');
   const optimized = /^optimized\/[AB]{4}\/[a-zA-Z0-9_-]+\.webp$/.test(path);
-  const original = /^original\/[AB]{4}\/[a-zA-Z0-9_-]+\.(?:png|jpg|jpeg)$/.test(path);
+  const original = /^original\/[AB]{4}\/[a-zA-Z0-9_-]+\.(?:png|jpg|jpeg|webp)$/.test(path);
   if (!optimized && !original) return unavailable('Profile image not found.');
 
   const client = dependencies.createAnonymousClient();

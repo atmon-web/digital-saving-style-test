@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 
+import { RESULT_CODES } from '@/src/domain/profile-mapping';
 import {
   requireAdmin,
   type AdminAuthClient,
@@ -39,6 +40,7 @@ interface ProfileStorageBucket {
 
 export interface ProfileActionClient {
   rpc(name: string, args: Record<string, unknown>): Promise<RpcResult>;
+  from(table: string): { select(columns: string): unknown };
   storage: { from(bucket: string): ProfileStorageBucket };
 }
 
@@ -123,6 +125,79 @@ function unavailableState(): ProfileActionState {
 
 function databaseError(message: string): ProfileActionState {
   return { status: 'error', message };
+}
+
+type QueryResult<T> = { data: T; error: unknown };
+
+interface FilterQuery {
+  eq(column: string, value: string): FilterQuery;
+  maybeSingle(): PromiseLike<QueryResult<Record<string, unknown> | null>>;
+}
+
+async function reconcileDraftImagePaths(
+  client: ProfileActionClient,
+  code: string,
+  version: string,
+  originalPath: string,
+  optimizedPath: string,
+): Promise<boolean> {
+  try {
+    const query = client
+      .from('saving_profiles')
+      .select('original_image_path, optimized_image_path') as FilterQuery;
+    const response = await query
+      .eq('code', code)
+      .eq('content_version', version)
+      .eq('status', 'draft')
+      .maybeSingle();
+    return !response.error
+      && response.data?.original_image_path === originalPath
+      && response.data?.optimized_image_path === optimizedPath;
+  } catch {
+    return false;
+  }
+}
+
+async function reconcilePublishedProfileVersion(
+  client: ProfileActionClient,
+  version: string,
+): Promise<boolean> {
+  try {
+    const [profileResponse, settingsResponse] = await Promise.all([
+      client.from('published_saving_profiles').select('code, content_version') as PromiseLike<
+        QueryResult<Record<string, unknown>[] | null>
+      >,
+      client.from('published_test_settings').select('test_version') as PromiseLike<
+        QueryResult<Record<string, unknown>[] | null>
+      >,
+    ]);
+    if (profileResponse.error || settingsResponse.error) return false;
+    const profiles = profileResponse.data;
+    const settings = settingsResponse.data;
+    if (!profiles || profiles.length !== RESULT_CODES.length || !settings || settings.length !== 1) {
+      return false;
+    }
+    const codes = new Set(profiles.map((row) => row.code));
+    return settings[0].test_version === version
+      && codes.size === RESULT_CODES.length
+      && RESULT_CODES.every((code) => codes.has(code))
+      && profiles.every((row) => row.content_version === version);
+  } catch {
+    return false;
+  }
+}
+
+async function cleanupUploadedPaths(
+  bucket: ProfileStorageBucket,
+  paths: string[],
+): Promise<boolean> {
+  if (paths.length === 0) return true;
+  try {
+    const cleanup = await bucket.remove(paths);
+    return !cleanup.error;
+  } catch {
+    return false;
+  }
 }
 
 export async function saveProfileDraft(
@@ -221,9 +296,14 @@ export async function publishProfile(
     const { error } = await client.rpc('publish_saving_profile_version', {
       p_content_version: parsed.data.version,
     });
-    if (error) throw new Error('publish rejected');
+    if (error) {
+      return databaseError('Publication failed. The current public profile set was not changed. Ensure this draft version contains all 16 profiles.');
+    }
   } catch {
-    return databaseError('Publication failed. The current public profile set was not changed. Ensure this draft version contains all 16 profiles.');
+    const reconciled = await reconcilePublishedProfileVersion(client, parsed.data.version);
+    if (!reconciled) {
+      return databaseError('The publication outcome is unknown. Reload the profile list to confirm the current public version before retrying.');
+    }
   }
 
   dependencies.revalidate('/');
@@ -288,31 +368,39 @@ export async function uploadProfileImage(
   const optimizedPath = `optimized/${code}/${basename}.webp`;
   const bucket = client.storage.from('profile-images');
   const written: string[] = [];
-  let attached = false;
-  let failureMessage = 'The image upload failed. No draft paths were changed.';
-  let cleanupFailed = false;
-
+  let originalUpload: UploadResult;
   try {
-    const originalUpload = await bucket.upload(originalPath, originalBytes, {
+    originalUpload = await bucket.upload(originalPath, originalBytes, {
       contentType: image.type,
       upsert: false,
     });
-    if (originalUpload.error) {
-      failureMessage = 'The original image could not be uploaded.';
-      return databaseError(failureMessage);
-    }
-    written.push(originalPath);
+  } catch {
+    return databaseError('The original image upload outcome is unknown. Reload before retrying.');
+  }
+  if (originalUpload.error) return databaseError('The original image could not be uploaded.');
+  written.push(originalPath);
 
-    const optimizedUpload = await bucket.upload(optimizedPath, processed.optimized, {
+  let optimizedUpload: UploadResult;
+  try {
+    optimizedUpload = await bucket.upload(optimizedPath, processed.optimized, {
       contentType: 'image/webp',
       upsert: false,
     });
-    if (optimizedUpload.error) {
-      failureMessage = 'The optimized image could not be uploaded. No draft paths were changed.';
-      throw new Error('optimized upload rejected');
-    }
-    written.push(optimizedPath);
+  } catch {
+    const cleaned = await cleanupUploadedPaths(bucket, written);
+    return databaseError(cleaned
+      ? 'The optimized image could not be uploaded. No draft paths were changed.'
+      : 'The optimized image could not be uploaded. Automatic cleanup also failed; manual cleanup may be required.');
+  }
+  if (optimizedUpload.error) {
+    const cleaned = await cleanupUploadedPaths(bucket, written);
+    return databaseError(cleaned
+      ? 'The optimized image could not be uploaded. No draft paths were changed.'
+      : 'The optimized image could not be uploaded. Automatic cleanup also failed; manual cleanup may be required.');
+  }
+  written.push(optimizedPath);
 
+  try {
     const { error } = await client.rpc('set_saving_profile_draft_images', {
       p_code: code,
       p_content_version: version,
@@ -320,31 +408,18 @@ export async function uploadProfileImage(
       p_optimized_image_path: optimizedPath,
     });
     if (error) {
-      failureMessage = 'The uploaded image could not be attached to the draft.';
-      throw new Error('draft image RPC rejected');
-    }
-    attached = true;
-  } catch {
-    if (failureMessage === 'The image upload failed. No draft paths were changed.') {
-      failureMessage = written.length === 2
+      const cleaned = await cleanupUploadedPaths(bucket, written);
+      return databaseError(cleaned
         ? 'The uploaded image could not be attached to the draft.'
-        : 'The optimized image could not be uploaded. No draft paths were changed.';
+        : 'The uploaded image could not be attached to the draft. Automatic cleanup also failed; manual cleanup may be required.');
     }
-  } finally {
-    if (!attached && written.length > 0) {
-      try {
-        const cleanup = await bucket.remove(written);
-        cleanupFailed = Boolean(cleanup.error);
-      } catch {
-        cleanupFailed = true;
-      }
+  } catch {
+    const attached = await reconcileDraftImagePaths(
+      client, code, version, originalPath, optimizedPath,
+    );
+    if (!attached) {
+      return databaseError('The image attachment outcome is unknown. The uploaded assets were retained for safe cleanup or retry. Reload the draft before continuing.');
     }
-  }
-
-  if (!attached) {
-    return databaseError(cleanupFailed
-      ? `${failureMessage} Automatic cleanup also failed; manual cleanup may be required.`
-      : failureMessage);
   }
 
   dependencies.revalidate(`/admin/profiles/${code}`);
