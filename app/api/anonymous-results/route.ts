@@ -38,6 +38,45 @@ function unavailable(): Response {
   return json({ ok: false, retryable: true, status: 'unavailable' }, 503);
 }
 
+async function readBoundedUtf8Body(request: Request): Promise<
+  | { ok: true; text: string }
+  | { ok: false; status: 400 | 413 }
+> {
+  if (!request.body) return { ok: false, status: 400 };
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let byteCount = 0;
+  let text = '';
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      byteCount += value.byteLength;
+      if (byteCount > MAX_BODY_BYTES) {
+        try {
+          await reader.cancel();
+        } catch {
+          // The size violation remains authoritative if source cancellation fails.
+        }
+        return { ok: false, status: 413 };
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    return { ok: true, text };
+  } catch {
+    try {
+      await reader.cancel();
+    } catch {
+      // A failed source may already be closed and uncancellable.
+    }
+    return { ok: false, status: 400 };
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 function mapSettings(row: z.infer<typeof settingsRowSchema>): Pick<
   TestSettings,
   | 'anonymousCollectionEnabled'
@@ -85,19 +124,12 @@ export async function POST(request: Request): Promise<Response> {
     return json({ ok: false, retryable: false, status: 'invalid' }, 413);
   }
 
-  let raw: string;
-  try {
-    raw = await request.text();
-  } catch {
-    return json({ ok: false, retryable: false, status: 'invalid' }, 400);
-  }
-  if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
-    return json({ ok: false, retryable: false, status: 'invalid' }, 413);
-  }
+  const body = await readBoundedUtf8Body(request);
+  if (!body.ok) return json({ ok: false, retryable: false, status: 'invalid' }, body.status);
 
   let decoded: unknown;
   try {
-    decoded = JSON.parse(raw);
+    decoded = JSON.parse(body.text);
   } catch {
     return json({ ok: false, retryable: false, status: 'invalid' }, 400);
   }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import Link from 'next/link';
 
 import { CalmButton } from '@/src/components/ui/calm-button';
 import type { Locale } from '@/src/domain/types';
@@ -59,6 +60,7 @@ export function AnonymousConsent({
   }
 
   const english = locale === 'en-GB';
+  const terminalFailure = result?.ok === false && !result.retryable;
   return (
     <section
       aria-label={english ? 'Anonymous research contribution' : '匿名研究贡献'}
@@ -89,7 +91,7 @@ export function AnonymousConsent({
         <input
           checked={consented}
           className="mt-1 h-5 w-5 shrink-0"
-          disabled={pending || result?.ok === true}
+          disabled={pending || result?.ok === true || terminalFailure}
           onChange={(event) => {
             setConsented(event.target.checked);
             if (!event.target.checked) setResult(null);
@@ -103,7 +105,7 @@ export function AnonymousConsent({
         </span>
       </label>
 
-      {!result?.ok && (
+      {!result?.ok && !terminalFailure && (
         <CalmButton disabled={!consented || pending} onClick={shareResult}>
           {pending
             ? (english ? 'Sharing…' : '正在分享…')
@@ -118,12 +120,27 @@ export function AnonymousConsent({
           {english ? 'Thank you. Your anonymous result was shared.' : '谢谢。你的匿名结果已分享。'}
         </p>
       )}
-      {result && !result.ok && (
+      {result && !result.ok && result.retryable && (
         <p role="status" className="font-semibold text-[var(--ink-muted)]">
           {english
             ? 'Your result could not be shared. Your result page is still available.'
             : '结果暂时无法分享，但你仍可正常查看结果页面。'}
         </p>
+      )}
+      {terminalFailure && (
+        <div className="space-y-3" role="status">
+          <p className="font-semibold text-[var(--ink-muted)]">
+            {english
+              ? 'This saved result no longer matches the current test. Your result page is still available.'
+              : '这份已保存结果与当前测试不再匹配。你仍可正常查看结果页面。'}
+          </p>
+          <Link
+            className="inline-flex min-h-11 items-center font-bold underline decoration-2 underline-offset-4"
+            href="/test"
+          >
+            {english ? 'Retake with current questions' : '使用当前题目重新测试'}
+          </Link>
+        </div>
       )}
     </section>
   );

@@ -105,4 +105,34 @@ describe('anonymous result consent', () => {
     expect(submit.mock.calls[1]?.[0].anonymousSessionId)
       .toBe(submit.mock.calls[0]?.[0].anonymousSessionId);
   });
+
+  it.each([
+    ['en-GB', 'This saved result no longer matches the current test.', 'Retake with current questions'],
+    ['zh-CN', '这份已保存结果与当前测试不再匹配。', '使用当前题目重新测试'],
+  ] as const)('locks a non-retryable %s payload and offers a localized retest link', async (
+    locale,
+    message,
+    linkName,
+  ) => {
+    const user = userEvent.setup();
+    const submit = vi.fn().mockResolvedValue({
+      ok: false,
+      retryable: false,
+      status: 'invalid',
+    });
+    render(
+      <AnonymousConsent enabled locale={locale} draft={{ ...draft, language: locale }} submit={submit} />,
+    );
+
+    const consent = screen.getByRole('checkbox');
+    await user.click(consent);
+    await user.click(screen.getByRole('button'));
+
+    expect(await screen.findByRole('status')).toHaveTextContent(message);
+    expect(consent).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /share|sharing|retry|重试|分享/i }))
+      .not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: linkName })).toHaveAttribute('href', '/test');
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
 });
