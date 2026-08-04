@@ -52,6 +52,50 @@ test('keeps the assessment usable at 360px and constrained at 1440px', async ({ 
   }
 });
 
+test('keeps the completed result inside the mobile viewport', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium-mobile');
+
+  await installDeterministicRandom(page);
+  await startAssessment(page);
+  await seedCompletedCoreSession(page, {
+    collection: 'A', organization: 'A', retention: 'A', revisiting: 'A',
+  });
+  await page.goto('/calculating');
+  await page.getByRole('button', { name: '跳过等待' }).click();
+  await expect(page).toHaveURL(/\/result\/AAAA$/);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+  const layout = await page.evaluate(() => ({
+    viewportWidth: window.innerWidth,
+    documentWidth: document.documentElement.scrollWidth,
+    bodyWidth: document.body.scrollWidth,
+    scrollX: window.scrollX,
+  }));
+  const captureSurface = await page.locator('[data-result-code="AAAA"]').evaluate((card) => {
+    const surface = card.parentElement!;
+    const box = surface.getBoundingClientRect();
+    const style = getComputedStyle(surface);
+    return {
+      left: box.left,
+      right: box.right,
+      width: box.width,
+      height: box.height,
+      overflowX: style.overflowX,
+      overflowY: style.overflowY,
+    };
+  });
+
+  expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
+  expect(layout.bodyWidth).toBeLessThanOrEqual(layout.viewportWidth);
+  expect(layout.scrollX).toBe(0);
+  expect(captureSurface.left).toBeGreaterThanOrEqual(0);
+  expect(captureSurface.right).toBeLessThanOrEqual(layout.viewportWidth);
+  expect(captureSurface.width).toBeLessThanOrEqual(1);
+  expect(captureSurface.height).toBeLessThanOrEqual(1);
+  expect(captureSurface.overflowX).toBe('hidden');
+  expect(captureSurface.overflowY).toBe('hidden');
+});
+
 test('keeps short Chinese and English questions on one line at desktop width', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'chromium-mobile');
 

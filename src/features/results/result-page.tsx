@@ -471,7 +471,7 @@ function ValidResultPage({
               </div>
             </div>
           )}
-          <div className="pointer-events-none fixed -left-[200vw] top-0" aria-hidden="true">
+          <div className="pointer-events-none fixed left-0 top-0 h-px w-px overflow-hidden opacity-0" aria-hidden="true">
             <ShareCard
               ref={shareCardRef}
               profile={profile}
